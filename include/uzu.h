@@ -22,6 +22,7 @@
 #include "uzu/model/value.hpp"               // IWYU pragma: export
 #include "uzu/solve/algorithm/gradient.hpp"  // IWYU pragma: export
 #include "uzu/solve/algorithm/momentum.hpp"  // IWYU pragma: export
+#include "uzu/solve/algorithm/rprop.hpp"     // IWYU pragma: export
 #include "uzu/solve/graph.hpp"               // IWYU pragma: export
 #include "uzu/solve/kernel.hpp"              // IWYU pragma: export
 #include "uzu/tune/tuner.hpp"                // IWYU pragma: export

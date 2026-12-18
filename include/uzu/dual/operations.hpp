@@ -211,6 +211,19 @@ struct negate_op : unary_operation<negate_op> {
   }
 };
 
+/// @brief The chain rule at the outer level, in one step: a number with value @p f and every
+/// derivative of @p x scaled by @p df.
+///
+/// For a scalar function `g` applied to @p x, pass `f = g(x.value())` and `df = g'(x.value())`.
+/// Each derivative then costs one multiplication, however much arithmetic `g` takes - the work of
+/// `g` is done once, on the value, rather than once per derivative it would otherwise carry.
+template <class T, std::size_t... D>
+constexpr auto chain(const number<T, D...>& x, const T& f, const T& df) -> number<T, D...> {
+  number<T, D...> out{f};
+  (out.template dvalue<D>(df * x.template dvalue<D>()), ...);
+  return out;
+}
+
 template <class A, class B>
   requires operands<A, B>
 constexpr auto operator+(const A& a, const B& b) {

@@ -9,6 +9,7 @@ namespace {
 
 using uzu::beta, uzu::edges, uzu::init, uzu::iterations, uzu::lr, uzu::momentum, uzu::gradient;
 using uzu::key, uzu::link, uzu::nodes, uzu::range, uzu::sigma;
+using uzu::rprop;
 
 struct point : uzu::node<point, std::array<double, 2>, 2> {
   using base::base;
@@ -150,13 +151,55 @@ static_assert([] {
       nodes{key<1>(p.a), key<2>(p.b)},
       edges{link<1, 2>(p.e), link<1>(p.at)}};
   auto h = uzu::graph{
-      gradient{lr = 0.05}, 
-      nodes{key<1>(q.a), key<2>(q.b)}, 
-      edges{link<1, 2>(q.e), link<1>(q.at)}};
+      gradient{lr = 0.05}, nodes{key<1>(q.a), key<2>(q.b)}, edges{link<1, 2>(q.e), link<1>(q.at)}};
   g.fit(iterations = 50);
   h.fit(iterations = 50);
   return p.a.estimation() == q.a.estimation() && p.b.estimation() == q.b.estimation();
 }());
+
+// rprop: the first pass moves every index by exactly `lr` towards the measurement, however far
+// away it is - only the sign is read.
+constexpr auto first_step = [] {
+  point a{init = {1.0, 1.0}, sigma = {0.5}};
+  point b{init = {1.0, 1.0}, sigma = {0.5}};
+  anchor near{init = {1.5, 1.0}, sigma = {2.0}};
+  anchor far{init = {9.0, -7.0}, sigma = {20.0}};
+  auto ga = uzu::graph{rprop{lr = 0.25}, nodes{key<1>(a)}, edges{link<1>(near)}};
+  auto gb = uzu::graph{rprop{lr = 0.25}, nodes{key<1>(b)}, edges{link<1>(far)}};
+  ga.fit(iterations = 1);
+  gb.fit(iterations = 1);
+  return std::array{a.estimation()[0], b.estimation()[0], b.estimation()[1]};
+}();
+static_assert(near(first_step[0], 1.25, 1e-12), "the first step is lr, towards the measurement");
+static_assert(near(first_step[1], 1.25, 1e-12), "however far away the measurement is");
+static_assert(near(first_step[2], 0.75, 1e-12), "and in each dimension by its own sign");
+
+/// @brief Passes until one point pulled by one measurement has an error below @p target, or 0.
+template <class Algorithm>
+constexpr auto passes_to(Algorithm algorithm, double target, int limit) -> int {
+  point n{init = {1.0, 1.0}, sigma = {0.5}};
+  anchor e{init = {3.0, -2.0}, sigma = {2.0}};
+  auto g = uzu::graph{algorithm, nodes{key<1>(n)}, edges{link<1>(e)}};
+  for (int i = 1; i <= limit; ++i) {
+    g.fit(iterations = 1);
+    if (g.error() < target) {
+      return i;
+    }
+  }
+  return 0;
+}
+
+// rprop keeps closing in where the descent rules crawl: their steps shrink with the square of the
+// bounded gradient near the minimum, rprop's halve each time they overshoot.
+constexpr auto heavy_passes = passes_to(momentum{lr = 0.02, beta = 0.9}, 0.02, 2000);
+constexpr auto rprop_passes = passes_to(rprop{lr = 0.02}, 0.02, 2000);
+constexpr auto rprop_exact = passes_to(rprop{lr = 0.02}, 1e-12, 2000);
+constexpr auto heavy_exact = passes_to(momentum{lr = 0.02, beta = 0.9}, 1e-12, 2000);
+static_assert(
+    heavy_passes > 0 && rprop_passes > 0 && rprop_passes < heavy_passes,
+    "rprop reaches the threshold before momentum");
+static_assert(rprop_exact > 0 && rprop_exact < 100, "and reaches 1e-12 within a hundred passes");
+static_assert(heavy_exact == 0, "where momentum does not in two thousand");
 
 // Keywords: sigma broadcasts, and order does not matter.
 static_assert(point(sigma = {2.0}, init = {1.0, 2.0}).sigma() == std::array{2.0, 2.0});
@@ -164,9 +207,8 @@ static_assert(point(init = {1.0, 2.0}).sigma() == std::array{1.0, 1.0});
 static_assert(between(sigma = {1.0, 3.0}).sigma() == std::array{1.0, 3.0});
 
 // The layout checks keys at compile time.
-using layout = uzu::meta::keyed_layout<
-  uzu::impl::node_entry<1, point>, 
-  uzu::impl::node_entry<2, point>>;
+using layout =
+    uzu::meta::keyed_layout<uzu::impl::node_entry<1, point>, uzu::impl::node_entry<2, point>>;
 static_assert(uzu::impl::resolves<layout>(std::array<std::size_t, 2>{1, 2}));
 static_assert(!uzu::impl::resolves<layout>(std::array<std::size_t, 2>{1, 3}));
 static_assert(layout::offset_of(2) == 2 && layout::width == 4);

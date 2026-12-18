@@ -99,6 +99,16 @@ velocity is `beta·v + g`, and `g` depends on θ. So a tracking run builds its
 own instance of the algorithm over `J`, and the graph's plain instance
 (over `double`) is left alone.
 
+An algorithm can only be tracked if its step depends smoothly on the
+gradient. `rprop` doesn't: it reads the sign of `g`, and its step sizes
+change by fixed factors chosen by sign history. Signs are piecewise constant,
+so `d step / dθ = 0`, every tangent passes through the fit unchanged, and the
+loss gradient is exactly zero. An algorithm declares this with
+`static constexpr bool differentiable = false;`, and a run refuses to track
+a graph using it. Algorithms that don't declare it count as differentiable.
+The tuner's own algorithm is exempt: it steps the parameters from a gradient
+that is already computed, and isn't differentiated itself.
+
 ### Input nodes and several graphs
 
 `input<K>(node)` puts a node in a graph's key space without giving it an
@@ -132,15 +142,31 @@ carries all of the node's indices (coordinate `c` has derivative 1 along
 a `std::array`, so `p[1]`, `b - a` and `std::array{...}` work as they read.
 
 The price is the zeros. A 2-D node's coordinates carry two derivatives where
-uzu's carried one. On the lane benchmark that measured as parity with uzu on
-Clang and 1.6× uzu on GCC. If that matters on a target, the alternative is a
-small per-coordinate-typed array with `get<I>`, at the cost of the
-`p[1]` spelling.
+uzu's carried one, so on the lane problem the residuals carry 12 derivatives
+per pass where uzu's carried 6. The compiler can't drop them: `0 * x` is not
+`0` in IEEE arithmetic (`x` might be infinite or NaN), so the known zeros cost
+full price.
+
+What pays for them is the kernel, below. Before it was applied by the chain
+rule, block seeding measured 1.4× uzu on GCC; with it, the online lane step is
+1.15× uzu on GCC and 0.8× on Clang. If the rest matters on a target, the
+alternative is a per-coordinate-typed array read with `get<I>`, at the cost of
+the `p[1]` spelling.
 
 ## The kernel and tuning
 
 The radial kernel is uzu's, generic over what flows through it. A learned
 sigma is differentiated through it like anything else.
+
+It is applied by the chain rule. The kernel is a scalar function of the
+residual's value as far as the residual's own derivatives are concerned.
+That holds whenever the sigma sits at a shallower level, which is every case
+the fit meets: a plain sigma, or a learned one a level further in. So the
+value and the slope are worked out once, on the value (the squarings build
+`b^N` and `b^(N-1)` together), and each derivative is then one
+multiplication, `slope * d`. Done naively, each of the four squarings costs
+every derivative a product rule. This is the same function, differentiated
+exactly, and it is what makes block seeding affordable (above).
 
 Its use on the gradient has a consequence uzu never had to face.
 `signed_radial(g, σ)` is exactly ±1 once `|g| > sqrt(2N)·σ`. A fit run there

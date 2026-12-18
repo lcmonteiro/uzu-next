@@ -52,6 +52,21 @@ namespace uzu {
 template <class Tuner, class... Graphs>
 class run;
 
+namespace impl {
+
+/// @brief Whether a fit can be differentiated through algorithm @p A: what it says as
+/// `differentiable`, or yes if it says nothing.
+template <class A>
+constexpr auto differentiable() -> bool {
+  if constexpr (requires { A::differentiable; }) {
+    return A::differentiable;
+  } else {
+    return true;
+  }
+}
+
+}  // namespace impl
+
 /// @brief Learns the parameters @p Ps, each made learnable by `uzu::slot<K>(...)`.
 template <class Algorithm, class... Ps>
 class tuner {
@@ -157,6 +172,12 @@ class run {
   static_assert(
       impl::disjoint<sizeof...(Graphs)>({Graphs::begin...}, {Graphs::end...}),
       "two graphs tracked together share dual indices: give them disjoint range<>s");
+  static_assert(
+      (impl::differentiable<typename Graphs::algorithm_builder>() && ...),
+      "a tracked graph steps with an algorithm whose step does not depend smoothly on its "
+      "gradient (rprop reads only its sign), so every derivative through it is zero: fit it with "
+      "momentum or gradient to tune through it, or fit it with its own graph.fit() and track only "
+      "the graphs the parameters act through");
 
  public:
   using tangent_type = typename Tuner::tangent_type;
