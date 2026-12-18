@@ -122,6 +122,9 @@ class graph<Range, Algorithm, nodes<Ns...>, edges<Es...>> {
   template <class T>
   using state_type = impl::graph_state<T, width, Algorithm>;
 
+  /// @brief What the graph was given to step with: the builder, not the instance.
+  using algorithm_builder = Algorithm;
+
   constexpr graph(Range, const Algorithm& algorithm, nodes<Ns...> ns, edges<Es...> es)
       : builder_{algorithm}, nodes_{ns.entries}, edges_{es.entries}, state_{make_state<double>()} {
   }

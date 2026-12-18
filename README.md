@@ -198,6 +198,30 @@ Ranges are optional. They keep apart graphs tracked by one run, and make an
 index read as what it is. Overlapping ranges in one run, and a graph whose
 nodes don't fit its range, are compile errors.
 
+## Algorithms
+
+The graph and the tuner each take an algorithm, which turns a bounded
+gradient into a step:
+
+| Algorithm | Rule | Tune through it? |
+| --- | --- | --- |
+| `gradient{lr}` | `-lr * g` | yes |
+| `momentum{lr, beta}` | heavy ball: `v = beta * v + g`, step `-lr * v` | yes |
+| `rprop{lr}` | a step size per index, grown ×1.2 while the sign of `g` holds and halved when it flips; `lr` is the starting step | **no** |
+
+`rprop` converges fastest online. On one point pulled by one measurement it
+takes 19 passes to an error of 0.02, where `momentum` takes 141 and
+`gradient` 1638. It reaches 1e-12 in 64 passes, which `momentum` doesn't
+reach in 2000.
+
+It can't be tuned *through*, though. Its step depends on the gradient only
+through its sign, so the step's derivative with respect to any parameter is
+exactly zero, and a tracked fit would report a zero gradient forever. So
+tracking a graph that uses `rprop` is a compile error that says why. It
+still works for an untracked graph, and as the **tuner's** algorithm, where
+it steps the parameters themselves:
+`uzu::tuner{rprop{lr = 0.05}, lane_sigma, width_bias}`.
+
 ## Several graphs, chained
 
 A run can track several graphs. They are fitted in the order given, and a
@@ -273,12 +297,12 @@ target_link_libraries(my_app PRIVATE uzu::uzu)
 | Test | What it holds |
 | --- | --- |
 | [dual_test.cpp](tests/dual_test.cpp) | Nested duals: exact cross second derivatives, mixed depths widening the inner level, `+=` of a shallower operand, `min`/`max`/`abs`, block seeding. |
-| [graph_test.cpp](tests/graph_test.cpp) | Online fit: converges, gradient vs finite differences, plain descent never rises, ranges change indices only, disabled node/edge, keywords. |
+| [graph_test.cpp](tests/graph_test.cpp) | Online fit: converges, gradient vs finite differences, plain descent never rises, ranges change indices only, disabled node/edge, keywords; rprop's first step is `lr` whatever the distance, and it reaches 1e-12 where momentum doesn't. |
 | [tuner_test.cpp](tests/tuner_test.cpp) | Slots and the tangent they make; tracked fit bit-identical to online; gradient vs finite differences for one graph and for two chained; `update` through `plus`. |
 | [learning_test.cpp](tests/learning_test.cpp) | End to end at run time: a bias recovered, and a pipeline-optimal value beating the true one on the online budget. |
 
 All but the last are `static_assert`s: the suite passing *is* it compiling.
-That takes about 5 s with `-j` on either compiler.
+That takes about 3 s with `-j` on either compiler.
 `uzu_constexpr_budget()` in [CMakeLists.txt](CMakeLists.txt) raises the
 compiler's constant-evaluation budget for those.
 
@@ -289,7 +313,7 @@ compiler's constant-evaluation budget for those.
 | [include/uzu/dual/](include/uzu/dual/) | Sparse dual numbers, vendored from uzu and made nestable. |
 | [include/uzu/core/](include/uzu/core/) | Keywords, ranges and the keyed layout, entries, the tuple. |
 | [include/uzu/model/](include/uzu/model/) | `node`, `edge`, `parameter`, `slot<K>(...)`, `uzu::value`. |
-| [include/uzu/solve/](include/uzu/solve/) | The graph, the kernel, `gradient` and `momentum`. |
+| [include/uzu/solve/](include/uzu/solve/) | The graph, the kernel, `gradient`, `momentum` and `rprop`. |
 | [include/uzu/tune/](include/uzu/tune/) | The tuner and its run. |
 | [docs/design.md](docs/design.md) | The mechanism and its trade-offs. |
 
@@ -299,8 +323,8 @@ compiler's constant-evaluation budget for those.
   when tracking.
 - Nodes arrive in `error` as `std::array`s, so `p[1]` works.
 - Derivatives start at zero rather than one.
-- Dropped for now: `rprop`, the Bézier types, and the compile-time
-  benchmarks.
+- `rprop` can't be tracked by a tuner; see [Algorithms](#algorithms).
+- Dropped for now: the Bézier types and the compile-time benchmarks.
 
 ## Acknowledgements
 

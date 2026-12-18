@@ -99,6 +99,16 @@ velocity is `beta·v + g`, and `g` depends on θ. So a tracking run builds its
 own instance of the algorithm over `J`, and the graph's plain instance
 (over `double`) is left alone.
 
+An algorithm can only be tracked if its step depends smoothly on the
+gradient. `rprop` doesn't: it reads the sign of `g`, and its step sizes
+change by fixed factors chosen by sign history. Signs are piecewise constant,
+so `d step / dθ = 0`, every tangent passes through the fit unchanged, and the
+loss gradient is exactly zero. An algorithm declares this with
+`static constexpr bool differentiable = false;`, and a run refuses to track
+a graph using it. Algorithms that don't declare it count as differentiable.
+The tuner's own algorithm is exempt: it steps the parameters from a gradient
+that is already computed, and isn't differentiated itself.
+
 ### Input nodes and several graphs
 
 `input<K>(node)` puts a node in a graph's key space without giving it an
