@@ -216,25 +216,24 @@ auto run = tuner.track(p.first(), p.second());   // a loss on c differentiates t
 ## What it costs
 
 One step of the lane problem (measure, then 5 passes, 2 poses, 3 edges), at
-`-O3`, measured on this machine:
+`-O3`, measured on this machine with both libraries in the same harness:
 
 | | GCC 13 | Clang 18 |
 | --- | ---: | ---: |
-| uzu, online | 95 ns | 228 ns |
-| uzu-next, online | 151 ns | 238 ns |
-| uzu-next, tracked (2 parameters) | 700 ns | 848 ns |
+| uzu, online | 117 ns | 213 ns |
+| uzu-next, online | 136 ns | 166 ns |
 
-The tracked run costs about 4× the online one at two parameters. It grows
-with the number of parameters, since each derivative carries one inner value
-per parameter dimension.
+The tracked run costs about 3.5× the online one at two parameters
+([benchmarks/cost_bench.cpp](benchmarks/cost_bench.cpp)). It grows with the
+number of parameters, since each derivative carries one inner value per
+parameter dimension.
 
-The online path costs the same as uzu on Clang, and 1.6× more on GCC. The
-likely cause is how nodes are seeded: so that an edge can write `p[1]` on a
-plain `std::array`, every coordinate of a node carries the node's whole
-block of derivatives, where uzu gave each one its own type and indexed with
-`std::get`. See [docs/design.md](docs/design.md#block-seeding).
-[benchmarks/cost_bench.cpp](benchmarks/cost_bench.cpp) reproduces the
-uzu-next rows.
+uzu-next carries more derivatives than uzu: so that an edge can write `p[1]` on
+a plain `std::array`, every coordinate of a node carries the node's whole
+block of them ([block seeding](docs/design.md#block-seeding)). The kernel
+makes up for it: it is applied by the chain rule, one multiplication per
+derivative where uzu's squarings cost a dozen. That puts the online path
+ahead of uzu on Clang and 1.15× behind on GCC.
 
 ---
 
