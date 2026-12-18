@@ -1,334 +1,505 @@
-# uzu-next
+<p align="center">
+  <img src="docs/images/uzu.svg" alt="uzu: a factor graph winding into a whirlpool, solved at its eye" width="160">
+</p>
 
-**One factor-graph problem, fitted online and tuned offline.**
+# uzu
 
-uzu-next is a header-only C++20 library for small, embedded optimisation
-problems. You write a problem once: nodes, edges, and the values it depends on.
-Online, those values are plain numbers and the fit is as lean as
-[uzu](https://github.com/lcmonteiro/uzu)'s. Offline, the same values become
-learnable parameters, and the library gives you the **exact derivative of a
-loss with respect to them, through the online fit as it actually runs**: the
-same passes, the same algorithm, the same kernel, over a whole recording.
+**Factor-graph optimization at compile time.**
+
+uzu is a header-only C++20 factor-graph optimizer where the optimization can be
+done at compile time. Declare the problem in a `constexpr` function and the
+compiler builds the graph, computes every derivative and runs every iteration
+of the solver while it compiles your program. The optimization is finished
+before the program exists; the binary carries only the result.
 
 ```cpp
-// online: plain values, nothing extra
-auto p = problem{lane_sigma, width_bias};   // std::array<double, 1> each
-auto g = p.graph();
-on_step: p.measure(m); g.fit(iterations = 5); publish(p.p1.estimation());
+constexpr auto fitted = solve();   // graph, derivatives, 200 iterations: all at compile time
 
-// offline: the same problem, the values learnable, replayed against ground truth
-auto lane_sigma = uzu::slot<0>(deviation(init = {0.5}));   // learnable, slot 0
-auto width_bias = uzu::slot<1>(scale(init = {0.0}));       // learnable, slot 1
-auto tuner = uzu::tuner{gradient{lr = 1e-2}, lane_sigma, width_bias};
-per recording:
-  auto p = problem{lane_sigma, width_bias};
-  auto run = tuner.track(p.graph());
-  per step: p.measure(m); run.fit(iterations = 5);
-            run.loss([&](auto at) { auto d = at(p.p1)[1] - gt[1]; return d * d; });
-  tuner.update();                                   // steps lane_sigma and width_bias
+static_assert(fitted.error < 1e-6, "verified at compile time, before the program exists");
 ```
 
-No dependencies, no heap, no tape. Everything is `constexpr`, so the compiler
-can run a whole tuning: [tuner_test.cpp](tests/tuner_test.cpp) checks the
-gradient against finite differences in `static_assert`s.
+The derivatives come from forward-mode dual numbers, so there is no Jacobian to
+write and no finite differences: an edge states its residual once, and the
+exact derivative with respect to every node dimension falls out of evaluating
+it. The same code also runs at run time, unchanged - compile time is something
+you ask for with `constexpr`, not a separate API.
+
+> 💡 The optimization happens at compile time; the program only carries the
+> answer. [See it done](#optimization-at-compile-time), and
+> [the binary with no optimizer in it](#the-compiled-program-contains-no-optimizer).
 
 ---
 
-## The problem, written once
+## Optimization at compile time
 
-Everything below is [examples/lane_tuning.cpp](examples/lane_tuning.cpp).
+Four corners of a square, each measured only *relative* to the next one, plus
+one measurement saying where a single corner sits. No corner is told its own
+position — the square has to come out of the four sides agreeing with each
+other, and the anchor then places it.
+
+```
+c3 ______ c2          sides:  c1 - c0 = ( 2,  0)
+  |      |                    c2 - c1 = ( 0,  2)
+  |      |                    c3 - c2 = (-2,  0)
+  |______|                    c0 - c3 = ( 0, -2)
+c0        c1          anchor: c0      = ( 1,  1)
+```
+
+Every corner starts at the origin, on top of every other, so the fit has to
+separate them as well as place them. Here is the whole of it —
+[examples/compile_time_fit.cpp](examples/compile_time_fit.cpp) is this, with
+the node and edge types written out:
 
 ```cpp
-#include "uzu.h"
-using namespace uzu;
+constexpr auto solve() -> square {
+  auto c0 = corner(init = {0.0, 0.0}, sigma = {0.005, 0.005});
+  /* c1, c2, c3 the same */
 
-struct deviation : uzu::parameter<deviation, std::array<double, 1>, 1> {   // learnable, kept > 0
+  auto bottom  = side  (init = { 2.0,  0.0}, sigma = {4.0, 4.0});
+  auto right   = side  (init = { 0.0,  2.0}, sigma = {4.0, 4.0});
+  auto top     = side  (init = {-2.0,  0.0}, sigma = {4.0, 4.0});
+  auto closing = side  (init = { 0.0, -2.0}, sigma = {4.0, 4.0});
+  auto at      = anchor(init = { 1.0,  1.0}, sigma = {4.0, 4.0});
+
+  auto graph = uzu::graph{
+      momentum{lr = 0.05, beta = 0.9},
+      nodes{
+          key<0>(c0),
+          key<1>(c1),
+          key<2>(c2),
+          key<3>(c3)},
+      edges{
+          link<0, 1>(bottom),
+          link<1, 2>(right),
+          link<2, 3>(top),
+          link<3, 0>(closing),
+          link<0>(at)}};
+
+  graph.fit(iterations = 200);
+  return {{c0.estimation(), c1.estimation(), c2.estimation(), c3.estimation()},
+          graph.error()};
+}
+
+auto main() -> int {
+  // The line that matters. `constexpr` is not decoration here: it says the
+  // initializer must be a constant expression, so the compiler has to run the
+  // whole fit — build the graph, seed the duals, take two hundred passes of
+  // gradient descent with momentum — and fail to compile if it cannot.
+  constexpr auto fitted = solve();
+  /* the checks below */
+  return 0;
+}
+```
+
+Which means the answer can be checked while the program is still being
+compiled. A failure here is not a red test, it is a build that does not finish:
+
+```cpp
+// Inside main, straight after the fit.
+static_assert(at(fitted.corners[0], 1.0, 1.0), "the anchored corner sits where it was measured");
+static_assert(at(fitted.corners[1], 3.0, 1.0), "two units along x from it");
+static_assert(at(fitted.corners[2], 3.0, 3.0), "and two up, so the sides are square");
+static_assert(at(fitted.corners[3], 1.0, 3.0), "and the fourth closes the loop");
+static_assert(fitted.error < 1e-6, "all five measurements are satisfied at once");
+
+// And because it is a constant, it can go where only a constant can.
+using side_length = std::integral_constant<int, /* corner 1 minus corner 0 */>;
+static_assert(side_length::value == 2, "the square the fit found is two units on a side");
+```
+
+Building the example *is* running it. If the build finishes, every check held
+and the square was solved, to corners at (1.0014, 1.0014), (3.0019, 1.0020),
+(3.0021, 3.0021) and (1.0020, 3.0019), with an error of 1.64e-07. The program
+that comes out has nothing left to do:
+
+```
+$ cmake --build build --target uzu_compile_time_fit   # about 3 s on GCC
+$ ./build/examples/uzu_compile_time_fit; echo "exit $?"
+exit 0
+```
+
+### The compiled program contains no optimizer
+
+That is the part worth checking rather than taking on faith. Build the same
+example twice — once as written, once running the same fit in `main` with the
+anchor read from `argv`, so nothing can be folded away — and compare what lands
+in the binary (GCC, `-O3`):
+
+| the fit runs at | `.text` |
+| --- | ---: |
+| **compile time** | **249 B** |
+| run time | 5211 B |
+
+`main` in the compile-time build is `xor eax, eax; ret` — 7 bytes of
+`return 0`, and nothing else. The 249 bytes around it are the C runtime's start-up code, which
+every executable carries. There is no graph in the program, no dual number and
+no descent, and not even the answer: nothing reads it at run time, so the
+compiler checked it and had no reason to keep it. Clang gives the same
+picture: 243 B against 3426 B, with a 3-byte `main`.
+
+A program that does want the answer only has to read `fitted` at run time,
+for example to print it. Then the four corners land in the executable's
+read-only data as eight doubles, and that is all that does. Either way the
+optimization is not fast in this program — it already happened.
+
+> GCC needs no flag for this: its default constant-evaluation budget is about
+> thirty million operations and the fit uses fewer. Clang's default is about a
+> million, so it wants `-fconstexpr-steps=10000000`. `CMakeLists.txt` asks for
+> whichever the compiler in use spells, so `cmake --build` is all that is
+> needed either way.
+
+### Writing a compile-time optimization
+
+Any fit can be moved to compile time; these are the rules it has to follow.
+
+1. **Put the whole problem in one `constexpr` function.** Declare the nodes,
+   the edges and the graph as locals, fit, and return plain values - the
+   estimates, the error. The graph points at its nodes and edges, so it cannot
+   outlive them, and a `constexpr` variable can only hold the values that come
+   out.
+2. **Make `plus` and `error` `constexpr`,** and keep them to `+`, `-`, `*`, `/`
+   and negation. Those are constant expressions on every compiler. `sqrt`,
+   `sin`, `cos`, `exp`, `log` and `pow` go through `<cmath>`, which is not
+   `constexpr` before C++26: GCC accepts them anyway as an extension, Clang
+   refuses. The kernel is built from squarings for exactly this reason.
+3. **No heap, no I/O, no randomness.** uzu needs none of them - every layout is
+   an array sized at compile time - but the problem's data has to be fixed in
+   the source, too.
+4. **Give the compiler the budget.** Constant evaluation is capped by a step
+   count, and a fit's cost grows roughly with passes × edges × width. The
+   square above fits GCC's default; Clang's default is about a million steps
+   and wants `-fconstexpr-steps=10000000`. The tests ask for `10^8`, and
+   `uzu_constexpr_budget()` in [CMakeLists.txt](CMakeLists.txt) spells it for
+   each compiler. Running past it is a compile error that says so.
+5. **Check the answer with `static_assert`.** A wrong answer is then a build
+   that does not finish, at the line that states the property.
+
+Everything else carries over: both algorithms and
+[switching nodes and edges off](#enabling-and-disabling-nodes-and-edges) work
+inside a constant expression - the tests exercise each of them there. Drop
+`constexpr` from the variable and the same function runs when the program
+does.
+
+---
+
+## Highlights
+
+- **Optimization at compile time.** The library, the duals included, is
+  `constexpr` throughout, so a whole fit - graph, derivatives, every
+  iteration - can run at compile time, its answer a compile-time constant,
+  and the optimizer [nowhere in the resulting binary](#the-compiled-program-contains-no-optimizer).
+  The test suite takes the same idea literally: every assertion is a
+  `static_assert`, so [the tests are the compilation](#testing).
+- **Write the residual once.** A derived edge implements a single templated
+  `error(...)`. Evaluated with `double` it is the residual; evaluated with a
+  dual number it carries its own exact partial derivatives.
+- **Statically typed graph.** Node and edge types, their dimensions, and their
+  connectivity are all part of the type system, resolved at compile time. A
+  node's identity is a `key<N>`, so nothing is looked up at run time.
+- **Allocation-free.** Every layout is a compile-time function of the node
+  list, so the state is arrays and nothing is heap-allocated — the condition
+  for a fit to run inside a constant expression at all.
+- **A redescending kernel.** Residuals go through `1 - (1 - z/N)^N`, Tukey's
+  biweight generalised: past `sqrt(2N) * sigma` an outlier contributes nothing
+  at all, and no derivative either. Built from squarings, so it needs nothing
+  from `<cmath>` and stays a constant expression on every compiler.
+- **Keyword arguments.** `init`, `sigma`, `lr`, `beta` and `iterations` are
+  named, so a node or an edge is built from what its values mean rather than
+  from the order they are written in. A node takes `init` and `sigma`; an edge
+  takes the same two, where `init` is the measurement.
+- **No dependencies.** The standard library, and nothing else.
+
+---
+
+## How automatic differentiation works
+
+Each derived edge implements **one** scalar-generic residual function:
+
+```cpp
+struct between : uzu::edge<between, std::array<double, 2>, 2> {
+  using base = uzu::edge<between, std::array<double, 2>, 2>;
   using base::base;
-  template <class X, class D>
-  constexpr auto plus(const X &x, const D &d) const { return std::array{max(x[0] + d[0], 1e-3)}; }
-};
 
-struct scale : uzu::parameter<scale, std::array<double, 1>, 1> {           // learnable, free
-  using base::base;
-  template <class X, class D>
-  constexpr auto plus(const X &x, const D &d) const { return std::array{x[0] + d[0]}; }
-};
-
-struct pose : uzu::node<pose, std::array<double, 2>, 2> {
-  using base::base;
-  template <class X, class D>
-  constexpr auto plus(const X &x, const D &d) const { return std::array{x[0] + d[0], x[1] + d[1]}; }
-};
-
-template <class Sigma, class Bias>                  // sigma from a value or a parameter
-struct lane : uzu::edge<lane<Sigma, Bias>, std::array<double, 1>, 1, Sigma> {
-  using base = uzu::edge<lane, std::array<double, 1>, 1, Sigma>;
-  constexpr lane(const Sigma &s, const Bias &b) : base(sigma = s), bias{b} {}
-
-  template <class P>
-  constexpr auto error(const P &p) const {
-    constexpr double assumed_width = 3.0;
-    return std::array{p[1] - (this->measurement()[0] + 0.5 * (assumed_width + value(bias)[0]))};
-  }
-  const Bias &bias;
-};
-
-struct odometry : uzu::edge<odometry, std::array<double, 2>, 2> {
-  using base::base;
   template <class A, class B>
-  constexpr auto error(const A &a, const B &b) const { return (b - a) - measurement(); }
-};
-
-template <class S, class B>
-struct problem {
-  problem(const S &s, const B &b) : lane_sigma{s}, width_bias{b} {}
-  problem(const problem &) = delete;
-
-  const S &lane_sigma;   // declared first: the edges below are built from them
-  const B &width_bias;
-
-  pose p0{init = {0.0, 0.0}, sigma = {1.0}};
-  pose p1{init = {0.0, 0.0}, sigma = {1.0}};
-  lane<S, B> left0{lane_sigma, width_bias};
-  lane<S, B> left1{lane_sigma, width_bias};
-  odometry step{sigma = {0.2}};
-
-  auto graph() {
-    return uzu::graph{momentum{lr = 0.1, beta = 0.5},
-                      nodes{key<0>(p0), key<1>(p1)},
-                      edges{link<0>(left0), link<1>(left1), link<0, 1>(step)}};
-  }
-
-  void measure(const msg &m) {
-    left0.measurement({m.lane[0]});
-    left1.measurement({m.lane[1]});
-    step.measurement(m.odometry);
+  constexpr auto error(const A &a, const B &b) const {
+    return (b - a) - measurement();
   }
 };
 ```
 
-What you write:
+- Evaluated with plain `double` → the **residual**, which is what the error is
+  summed from.
+- Evaluated with `dual::number` → the residual carries its **exact partial
+  derivatives**. The graph seeds one dual index per node dimension, and reads
+  each derivative straight back out of the result.
 
-| | |
-| --- | --- |
-| `node::plus(x, delta)` | How a step is applied: addition, a wrap, a retraction. A template, because it runs on duals when tracking. |
-| `edge::error(nodes...)` | The residuals. Nodes arrive as `std::array`s of duals, so `p[1]`, `b - a` read as written. |
-| `parameter::plus(x, delta)` | The same for a parameter. Where a bound goes: `max(x + d, 1e-3)` keeps a sigma positive. |
-| `uzu::value(x)` | Reads a `std::array` or a parameter. Online it is the array itself; offline it is duals seeded at the parameter's slot. |
-| `sigma = s` | An edge's sigmas are values (`sigma = {0.2}`, `sigma = some_array`) or a parameter (`sigma = lane_sigma`), chosen by the edge's 4th template argument. |
-
-Running the example: after 20 epochs over three recordings, the loss on an
-unseen recording drops from 0.85 untuned to 0.003 tuned.
+`plus` on a node and `error` on an edge are the whole of what a user writes.
+Neither knows the graph exists, and `plus` is the only place that changes for
+an estimate living on a manifold rather than in a vector space.
 
 ---
 
-## How the offline gradient works
+## Getting started
 
-Forward-mode differentiation of the fit itself.
+### Prerequisites
 
-Every node coordinate carries a **tangent**: its derivative with respect to
-every parameter. That is the inner level of a nested dual,
-`number<number<double, θ...>, n...>`, where the outer level is the graph's
-node indices and the inner level is the parameters.
+- A **C++20** compiler (CI builds with GCC and Clang).
+- **CMake ≥ 3.24**.
 
-A pass seeds the nodes from their value *and* tangent. The robustified
-error's derivative with respect to each node then comes out with its own
-total derivative with respect to the parameters, `∂²E/∂x∂θ + ∂²E/∂x² · tangent`,
-with no extra code. The kernel that bounds that gradient, the algorithm's
-state (a momentum velocity is a dual too) and `plus` all carry it on. What
-comes out is the next estimate and its tangent.
+Nothing is fetched, and there is nothing to link against.
 
-The tangent is carried forward across passes and across steps. Nothing is
-recorded, so memory is one dual per index however long the recording.
-`run.loss` reads nodes through `at(node)` as duals over the parameters, and
-adds the loss's derivatives to the tuner. `tuner.update()` bounds them with
-the kernel against each parameter's sigma, steps through the algorithm and
-the parameter's `plus`, and starts over.
-
-The tests check, at compile time, that the result is the gradient of the
-online replay:
-- tracking leaves the estimates **bit-identical** to the online fit;
-- the gradient matches a central finite difference of the whole replay to
-  1e-6, through 20 momentum passes, for a single graph and for two chained
-  ones.
-
----
-
-## Parameters and slots
-
-```cpp
-auto lane_sigma = uzu::slot<0>(deviation(init = {0.5}, sigma = {0.1}));
-auto width_bias = uzu::slot<1>(scale(init = {0.0}, sigma = {0.1}));
-auto tuner = uzu::tuner{gradient{lr = 1e-2}, lane_sigma, width_bias};
-auto p = problem{lane_sigma, width_bias};
-```
-
-`slot<K>(param)` makes a parameter learnable. It returns `keyed<K, P>`: the
-parameter itself (it owns its value) plus the slot its derivative goes to.
-`K` is the first slot, so a 2-D parameter at `slot<4>` takes slots 4 and 5.
-The tuner keeps references, and `tuner.update()` writes into your variables,
-so `lane_sigma.value()` is always the current value.
-
-The slot has to be in the parameter's type, because that is how it reaches
-the edge. An edge's `error` is compiled from the types the problem was built
-with and never sees the tuner, so `value(bias)` can only return a derivative
-if `bias`'s type says where it goes. A plain `deviation` reads as a constant:
-`problem{deviation(...), ...}` is a valid fit with fixed parameters, and there
-is nothing to tune in it.
-
-These are compile errors:
-- two parameters of one tuner whose slots overlap;
-- a problem reading a slotted parameter that the tuner wasn't given;
-- an unslotted parameter handed to the tuner.
-
-Nodes and parameters sit on different levels of the nested dual, so a
-parameter's slots never compete with a graph's node indices: both can start
-at 0.
-
-## Ranges
-
-A graph's nodes take indices `[0, width)` by default. A `range` moves them:
-
-```cpp
-auto g1 = uzu::graph{range<0, 10>{},  momentum{...}, nodes{...}, edges{...}};
-auto g2 = uzu::graph{range<10, 20>{}, momentum{...}, nodes{...}, edges{...}};
-```
-
-Ranges are optional. They keep apart graphs tracked by one run, and make an
-index read as what it is. Overlapping ranges in one run, and a graph whose
-nodes don't fit its range, are compile errors.
-
-## Algorithms
-
-The graph and the tuner each take an algorithm, which turns a bounded
-gradient into a step:
-
-| Algorithm | Rule | Tune through it? |
-| --- | --- | --- |
-| `gradient{lr}` | `-lr * g` | yes |
-| `momentum{lr, beta}` | heavy ball: `v = beta * v + g`, step `-lr * v` | yes |
-| `rprop{lr}` | a step size per index, grown ×1.2 while the sign of `g` holds and halved when it flips; `lr` is the starting step | **no** |
-
-`rprop` converges fastest online. On one point pulled by one measurement it
-takes 19 passes to an error of 0.02, where `momentum` takes 141 and
-`gradient` 1638. It reaches 1e-12 in 64 passes, which `momentum` doesn't
-reach in 2000.
-
-It can't be tuned *through*, though. Its step depends on the gradient only
-through its sign, so the step's derivative with respect to any parameter is
-exactly zero, and a tracked fit would report a zero gradient forever. So
-tracking a graph that uses `rprop` is a compile error that says why. It
-still works for an untracked graph, and as the **tuner's** algorithm, where
-it steps the parameters themselves:
-`uzu::tuner{rprop{lr = 0.05}, lane_sigma, width_bias}`.
-
-## Several graphs, chained
-
-A run can track several graphs. They are fitted in the order given, and a
-later one can read an earlier one's node through `input<K>(node)`. The input
-node takes no index there and is never moved, but its tangent crosses over:
-
-```cpp
-auto first()  { return uzu::graph{range<0, 10>{},  algo, nodes{key<0>(a)}, edges{link<0>(lane)}}; }
-auto second() { return uzu::graph{range<10, 20>{}, algo, nodes{key<0>(c), input<1>(a)}, edges{link<1, 0>(follow)}}; }
-
-auto run = tuner.track(p.first(), p.second());   // a loss on c differentiates through a
-```
-
----
-
-## What it costs
-
-One step of the lane problem (measure, then 5 passes, 2 poses, 3 edges), at
-`-O3`, measured on this machine with both libraries in the same harness:
-
-| | GCC 13 | Clang 18 |
-| --- | ---: | ---: |
-| uzu, online | 117 ns | 213 ns |
-| uzu-next, online | 136 ns | 166 ns |
-
-The tracked run costs about 3.5× the online one at two parameters
-([benchmarks/cost_bench.cpp](benchmarks/cost_bench.cpp)). It grows with the
-number of parameters, since each derivative carries one inner value per
-parameter dimension.
-
-uzu-next carries more derivatives than uzu: so that an edge can write `p[1]` on
-a plain `std::array`, every coordinate of a node carries the node's whole
-block of them ([block seeding](docs/design.md#block-seeding)). The kernel
-makes up for it: it is applied by the chain rule, one multiplication per
-derivative where uzu's squarings cost a dozen. That puts the online path
-ahead of uzu on Clang and 1.15× behind on GCC.
-
----
-
-## Things to know
-
-- **A saturated kernel gives no tuning signal.** The node gradient is bounded
-  by `sign(g)·radial(g, σ)` (uzu's kernel), which is exactly ±1 once
-  `|g| > 5.66σ`. A fit run entirely there is sign descent: its output does
-  not move when a parameter moves a little, so the exact derivative is zero.
-  Give nodes sigmas that keep the fit in the kernel's graded range when you
-  mean to tune through it. The example uses `sigma = {1.0}`.
-- **The tuner optimises your pipeline, not the physics.** With 5 passes per
-  step the fit lags, and the bias that minimises the online loss is not the
-  one the data was made with. [learning_test.cpp](tests/learning_test.cpp)
-  shows both sides: it finds 0.341 rather than 0.4 on the 5-pass budget, and
-  that value beats the true bias on the online loss (0.026 vs 0.059). Given
-  30 passes, it recovers 0.398.
-- **Every parameter a tracked graph reads must be handed to the tuner.** A
-  parameter it doesn't know is a compile error naming the cause.
-- **`sigma` is a keyword.** Name your parameter types something else.
-- **The problem holds references.** Declare them before the members built
-  from them, as above.
-
----
-
-## Build & test
+### Build & test
 
 ```bash
-cmake -S . -B build && cmake --build build -j && ctest --test-dir build --output-on-failure
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+ctest --test-dir build --output-on-failure
 ```
 
+Or in one step, prerequisites included: `./setup.sh`.
+
+To use the headers without building the tests:
+
+```bash
+cmake -S . -B build -DUZU_BUILD_TESTS=OFF
+```
+
+### Use it in your project
+
+The library exports the target `uzu::uzu`:
+
 ```cmake
-add_subdirectory(uzu-next)
+add_subdirectory(uzu)          # or FetchContent
 target_link_libraries(my_app PRIVATE uzu::uzu)
 ```
 
+```cpp
+#include "uzu.h"   // the node and edge bases, the graph, the algorithms
+```
+
+If your own fits are to be evaluated at compile time, ask the compiler for the
+budget that needs — `-fconstexpr-ops-limit=100000000` on GCC,
+`-fconstexpr-steps=100000000` on Clang. `uzu::uzu` deliberately does not
+impose it: a consumer that only fits at run time does not need it. See
+[Writing a compile-time optimization](#writing-a-compile-time-optimization).
+
+---
+
+## Minimal example
+
+Two points and a relative constraint between them, fitted by the compiler. The
+fixture the tests are built from is the same shape, and is the fuller version
+of this: [tests/fixtures/simple_graph.hpp](tests/fixtures/simple_graph.hpp).
+
+```cpp
+#include <array>
+
+#include "uzu.h"
+
+struct point : uzu::node<point, std::array<double, 2>, 2> {
+  using base = uzu::node<point, std::array<double, 2>, 2>;
+  using base::base;
+
+  template <class Delta>
+  constexpr auto plus(const Delta &delta) const -> estimation_type {
+    return {estimation()[0] + delta[0], estimation()[1] + delta[1]};
+  }
+};
+
+struct between : uzu::edge<between, std::array<double, 2>, 2> {
+  using base = uzu::edge<between, std::array<double, 2>, 2>;
+  using base::base;
+
+  template <class A, class B>
+  constexpr auto error(const A &a, const B &b) const {
+    return (b - a) - measurement();
+  }
+};
+
+using uzu::beta, uzu::edges, uzu::init, uzu::iterations, uzu::momentum;
+using uzu::key, uzu::link, uzu::lr, uzu::nodes, uzu::sigma;
+
+constexpr auto solve() -> std::array<double, 2> {
+  auto a = point(init = {0.0, 0.0}, sigma = {0.4, 0.4});
+  auto b = point(init = {3.0, 1.0}, sigma = {0.4, 0.4});
+  auto e = between(init = {2.0, 1.0}, sigma = {2.0, 2.0});   // b - a was measured at (2, 1)
+
+  auto g = uzu::graph{
+      momentum{lr = 0.05, beta = 0.9},
+      nodes{key<1>(a), key<2>(b)},
+      edges{link<1, 2>(e)}};
+
+  g.fit(iterations = 200);
+  return {b.estimation()[0] - a.estimation()[0], b.estimation()[1] - a.estimation()[1]};
+}
+
+constexpr auto offset = solve();   // the fit, run by the compiler: (1.978, 1.000)
+
+constexpr auto near(double x, double y) { return (x - y) * (x - y) < 0.05 * 0.05; }
+static_assert(near(offset[0], 2.0) && near(offset[1], 1.0), "b - a was drawn to (2, 1)");
+```
+
+### Defining your own problem
+
+1. **Node** — subclass `uzu::node<Derived, Estimation, Dimension>` and
+   implement a scalar-generic `plus(delta)` manifold retraction. Build it with
+   `init` (the starting estimate) and `sigma`.
+2. **Edge** — subclass `uzu::edge<Derived, Measurement, Dimension>` and
+   implement a scalar-generic `error(...)`. Build it with `init` (the
+   measurement) and `sigma`, or set the measurement later with
+   `measurement(...)` when it arrives from somewhere else.
+3. **Graph** — `uzu::graph{algorithm, nodes{key<N>(...)...}, edges{link<N...>(...)...}}`,
+   in that order: how to step, what to estimate, what constrains it.
+4. Set estimations & measurements, call `fit(iterations = ...)` - inside a
+   `constexpr` function to have the compiler run it, or anywhere to run it
+   with the program.
+
+---
+
+## Configuration
+
+An algorithm is stated where the graph is built, next to the nodes and edges it
+applies to, rather than being fixed inside the fit. Three ship with the library:
+
+| Algorithm | Rule | Header |
+| --- | --- | --- |
+| `gradient{lr = ...}` | `-lr * g` | [algorithm/gradient.hpp](include/uzu/optimization/algorithm/gradient.hpp) |
+| `momentum{lr = ..., beta = ...}` | the heavy ball: one velocity per dual index, accelerated by the bounded gradient and bled by `beta` | [algorithm/momentum.hpp](include/uzu/optimization/algorithm/momentum.hpp) |
+| `rprop{lr = ...}` | resilient propagation (iRprop-): one step size per dual index, starting at `lr`, grown by 1.2 while the gradient keeps its sign and halved when it flips; only the sign is read | [algorithm/rprop.hpp](include/uzu/optimization/algorithm/rprop.hpp) |
+
+`rprop` is the one that needs no tuning. It reads only the sign of the bounded
+gradient, so the node sigma stops being a step-size knob (it is still what
+stops the fit: the kernel reads as zero once `|g| < 4.2e-8 * sigma`), and its
+`lr` is just where every step starts: from 0.001 to 1 it changes how many
+passes a fit takes by at most about 2x. Its steps also halve each time they overshoot, so it
+closes in geometrically near the minimum, where the kernel flattens the
+gradient and both descent rules crawl.
+
+What the caller writes is a *builder*: it carries the hyper-parameters, and the
+graph asks it for an instance at the graph's own width. That is what lets the
+per-index state be an array rather than an allocation, and one builder be
+handed to two graphs without them treading on each other. See
+[algorithm.hpp](include/uzu/optimization/algorithm.hpp) for what
+writing another one takes.
+
+The kernel is deliberately not the algorithm's: it reads a node's sigma, which
+is the graph's data. An algorithm sees only the sign of the derivative and a
+magnitude below one.
+
+### Enabling and disabling nodes and edges
+
+The graph's shape is fixed at compile time, but any node or edge can be
+switched off at run time, and back on, between fits:
+
+```cpp
+loop_closure.disable();  // an edge: left out of error(), gradient() and fit()
+anchor.disable();        // a node: held where it is; edges still read it
+graph.fit(iterations = 100);
+
+anchor.enable();         // both switch back on
+loop_closure.enable();
+```
+
+A disabled edge is not evaluated at all, so the graph behaves exactly as if it
+had been declared without it. A disabled node is a fixed one: `fit` leaves its
+estimate alone and does not call the algorithm for its indices, while the edges
+around it keep reading it as a constant. Everything starts enabled.
+
+---
+
+## Testing
+
+```bash
+ctest --test-dir build --output-on-failure
+```
+
+**Every assertion in `tests/` is a `static_assert`**, so each fit is evaluated
+by the compiler and the suite passing *is* the suite compiling. A failed
+property names itself at the line that states it, before anything runs. That
+costs compile time and a raised evaluation budget; it buys a test that cannot
+be built and then not run, and cannot pass on one machine and fail on another.
+The executables `ctest` runs exist to confirm each translation unit was
+actually built.
+
 | Test | What it holds |
 | --- | --- |
-| [dual_test.cpp](tests/dual_test.cpp) | Nested duals: exact cross second derivatives, mixed depths widening the inner level, `+=` of a shallower operand, `min`/`max`/`abs`, block seeding. |
-| [graph_test.cpp](tests/graph_test.cpp) | Online fit: converges, gradient vs finite differences, plain descent never rises, ranges change indices only, disabled node/edge, keywords; rprop's first step is `lr` whatever the distance, and it reaches 1e-12 where momentum doesn't. |
-| [tuner_test.cpp](tests/tuner_test.cpp) | Slots and the tangent they make; tracked fit bit-identical to online; gradient vs finite differences for one graph and for two chained; `update` through `plus`. |
-| [learning_test.cpp](tests/learning_test.cpp) | End to end at run time: a bias recovered, and a pipeline-optimal value beating the true one on the online budget. |
+| [graph_derivatives_test.cpp](tests/graph_derivatives_test.cpp) | Every derivative against a central finite difference, per node and per dimension — the whole chain at once. |
+| [graph_layout_test.cpp](tests/graph_layout_test.cpp) | One block per declared node however many edges name it, holding the sum of what reaches it; an unlinked node laid out and left alone. |
+| [graph_descent_test.cpp](tests/graph_descent_test.cpp) | The error never rises across 200 passes, and an exact reflection symmetry survives the fit. |
+| [graph_algorithm_test.cpp](tests/graph_algorithm_test.cpp) | `beta = 0` is plain descent exactly; the velocity accumulates as written; a builder carries no state; momentum converges in fewer passes. |
+| [graph_enable_test.cpp](tests/graph_enable_test.cpp) | A disabled edge leaves the error and gradient exactly as if it were not declared; a disabled node is held while its neighbour moves; both switch back on. |
+| [graph_contracts_test.cpp](tests/graph_contracts_test.cpp) | The edge contract on its own: an edge over an undeclared key is caught, and an empty edge list passes. |
+| [keyed_layout_test.cpp](tests/keyed_layout_test.cpp) | The generic layout: lookups, offsets, width, and a repeated key caught, with no graph involved. |
+| [dual_derivatives_test.cpp](tests/dual_derivatives_test.cpp) | `dual::zero` widens a sum to every index; `dual::derivatives` reads a full range or a slice back out. |
+| [keywords_test.cpp](tests/keywords_test.cpp) | Sigma broadcasting, and keyword order independence. |
+| [trajectory_compile_time_test.cpp](tests/trajectory_compile_time_test.cpp) | A four-pose chain, started from one point, recovered exactly — by the compiler. |
+| [optimization_trajectory_test.cpp](tests/optimization_trajectory_test.cpp) | A noisy 12- and 24-pose trajectory with random initial guesses and loop closures, recovered to within vortex's own accuracy bound. The one test here that runs rather than compiles, and most of the suite's build time. |
+| [dual_test.cpp](tests/dual_test.cpp), [dual_array_test.cpp](tests/dual_array_test.cpp) | The duals themselves, as run-time programs carried over from the vendored snapshot. |
 
-All but the last are `static_assert`s: the suite passing *is* it compiling.
-That takes about 3 s with `-j` on either compiler.
-`uzu_constexpr_budget()` in [CMakeLists.txt](CMakeLists.txt) raises the
-compiler's constant-evaluation budget for those.
+A clean build of the whole suite takes about 47 s on GCC and 59 s on Clang
+with `-j`, most of it the trajectory pair. Every test is deterministic: the
+randomized problem draws from `mt19937` directly rather than through
+`std::uniform_real_distribution`, which is not specified to give the same
+sequence across standard libraries, so both compilers print the same numbers.
 
-## Layout
+---
 
-| Path | |
+## Architecture
+
+### Source layout
+
+| Path | Responsibility |
 | --- | --- |
-| [include/uzu/dual/](include/uzu/dual/) | Sparse dual numbers, vendored from uzu and made nestable. |
-| [include/uzu/core/](include/uzu/core/) | Keywords, ranges and the keyed layout, entries, the tuple. |
-| [include/uzu/model/](include/uzu/model/) | `node`, `edge`, `parameter`, `slot<K>(...)`, `uzu::value`. |
-| [include/uzu/solve/](include/uzu/solve/) | The graph, the kernel, `gradient`, `momentum` and `rprop`. |
-| [include/uzu/tune/](include/uzu/tune/) | The tuner and its run. |
-| [docs/design.md](docs/design.md) | The mechanism and its trade-offs. |
+| [include/uzu/foundation/dual/](include/uzu/foundation/dual/) | Dual-number types (`number`, `array`) and the math operations over them, for forward-mode automatic differentiation. |
+| [include/uzu/foundation/types/](include/uzu/foundation/types/) | Supporting problem types built on the duals (the Bézier curve the benchmarks fit). |
+| [include/uzu/foundation/meta/](include/uzu/foundation/meta/) | Generic compile-time machinery: the keyed index layout the graph lays its nodes out with. |
+| [include/uzu/helpers/](include/uzu/helpers/) | The keyword vocabulary — `init`, `sigma`, `lr`, `beta`, `iterations` — shared by the graph and the algorithms and owned by neither. |
+| [include/uzu/optimization/](include/uzu/optimization/) | The optimizer: under `graph/`, the `node` and `edge` bases and the `graph` that fits them; beside it, the radial kernel and the algorithms. |
+| [tests/](tests/) | The compile-time suite. Every assertion is a `static_assert`, built against a scalar-generic 2D graph fixture. |
+| [examples/](examples/) | A square recovered from its sides, fitted by the compiler — see [below](#optimization-at-compile-time). |
+| [benchmarks/](benchmarks/) | Compile-time and run-time probes over the width of the derivative set. |
+| [docs/](docs/) | [The optimizer in detail](docs/design.md), and the two documents on the vendored duals. |
 
-## Changes from uzu
+> `include/uzu/foundation/` groups the core modeling modules (`dual`, `types`);
+> `uzu/optimization/` is the layer that uses them.
 
-- `plus(x, delta)` takes the estimate as an argument, since it runs on duals
-  when tracking.
-- Nodes arrive in `error` as `std::array`s, so `p[1]` works.
-- Derivatives start at zero rather than one.
-- `rprop` can't be tracked by a tuner; see [Algorithms](#algorithms).
-- Dropped for now: the Bézier types and the compile-time benchmarks.
+`dual::` stays `dual::` and `uzu::` is the optimizer, so a program using both
+says which half it is reaching for.
+
+---
+
+## What it is not
+
+Gradient descent with a bounded step, not Gauss-Newton or Levenberg-Marquardt.
+There is no linear solve, no information matrix, and no second-order
+information at all — the point was to see how far the duals alone carry.
+Convergence is correspondingly slow, and the saturating kernel means the fit
+does not settle on the least-squares answer and should not be read as trying
+to. [docs/design.md](docs/design.md) is explicit about both.
+
+For the Gauss-Newton end of the same idea — Levenberg–Marquardt, Cholesky/PCG
+back-ends, `std::pmr` arenas — see
+[vortex](https://github.com/lcmonteiro/vortex), which shares this library's
+ancestry and this repository's layout.
+
+[optimization_trajectory_test.cpp](tests/optimization_trajectory_test.cpp) runs
+vortex's own trajectory problem here, and is the most direct measurement of what
+that difference costs: uzu recovers the reference to within vortex's accuracy
+bound, but at 12 and 24 poses rather than 100 and 600, and only after being told
+two sigmas and a step size that vortex's solver works out for itself. Its
+comments carry the measured numbers.
+
+---
 
 ## Acknowledgements
 
-- **[uzu](https://github.com/lcmonteiro/uzu)**: the graph, the kernel, the
-  keywords and the layout this is built from.
-- **[library-dual](https://github.com/lcmonteiro/library-dual)**: the sparse
-  dual numbers, by way of uzu.
+- **[library-dual](https://github.com/lcmonteiro/library-dual)** — forward-mode
+  automatic differentiation (dual numbers), vendored under
+  `include/uzu/foundation/dual/`. See [docs/dual-snapshot.md](docs/dual-snapshot.md)
+  for provenance and [docs/dual-storage.md](docs/dual-storage.md) for what has
+  changed since.
+- **[vortex](https://github.com/lcmonteiro/vortex)** — the run-time,
+  Gauss-Newton end of the same idea, and the graph-optimization shape this
+  library follows. uzu shares its ancestry and repository layout, and
+  [optimization_trajectory_test.cpp](tests/optimization_trajectory_test.cpp)
+  measures uzu against vortex's own trajectory problem.

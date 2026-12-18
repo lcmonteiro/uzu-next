@@ -1,8 +1,8 @@
-# CMake CI for uzu-next, on GCC and Clang.
+# CMake CI for uzu, on GCC and Clang.
 #
-# uzu-next is header-only and depends on nothing outside the standard library, so there is no package
+# uzu is header-only and depends on nothing outside the standard library, so there is no package
 # step here: checkout, configure, build, test. The build *is* most of the test run -- every
-# test but one is a translation unit of static_asserts -- so a compile failure in the build step is a failed
+# assertion in tests/ is a static_assert -- so a compile failure in the build step is a failed
 # property, and the ctest step confirms each binary was actually produced and ran.
 #
 # The two compilers spell the constant-evaluation budget differently

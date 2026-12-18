@@ -1,6 +1,2 @@
 CompileFlags:
   CompilationDatabase: build
-  # The database is generated with GCC; clangd parses with Clang, which spells the
-  # constant-evaluation budget differently.
-  Remove: [-fconstexpr-ops-limit=*]
-  Add: [-fconstexpr-steps=100000000]
