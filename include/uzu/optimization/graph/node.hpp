@@ -32,7 +32,8 @@ namespace uzu {
 ///
 /// @tparam Derived The derived node type.
 /// @tparam Estimation What the estimate is. Named `estimation_type` inside, and supplies the
-/// scalar as its own `value_type` - which is what this class then calls `value_type` too.
+/// scalar as its own `value_type` - which is what this class then calls `value_type` too. The
+/// scalar may be a dual number, and the fit then carries the estimate's derivatives along with it.
 /// @tparam Dimension How many numbers `plus` receives - the dimension the graph moves this node
 /// in, and the number of dual indices it takes up. Must match the estimate's width; see above.
 template <class Derived, class Estimation, std::size_t Dimension>
@@ -59,8 +60,8 @@ class node {
   /// @brief Builds a node from `init` and `sigma`, in either order.
   template <impl::keyword_argument... Args>
   explicit constexpr node(const Args &...args)
-      : estimation_{impl::find<impl::init_tag>(estimation_type{}, args...)},
-        sigma_{impl::find_all<impl::sigma_tag>(filled(value_type{1}), args...)} {
+      : estimation_{impl::find<impl::init_tag>(dual::filled<estimation_type>(0), args...)},
+        sigma_{impl::find_all<impl::sigma_tag>(dual::filled<point>(1), args...)} {
     impl::keyword_set<impl::init_tag, impl::sigma_tag>::check<Args...>();
   }
 
@@ -125,15 +126,6 @@ class node {
   constexpr ~node() = default;
 
  private:
-  /// @brief A delta with every dimension set to the same value.
-  static constexpr auto filled(value_type value) -> point {
-    point out{};
-    for (std::size_t i = 0; i < dimension; ++i) {
-      out[i] = value;
-    }
-    return out;
-  }
-
   estimation_type estimation_{};
   point sigma_{};
   bool enabled_{true};

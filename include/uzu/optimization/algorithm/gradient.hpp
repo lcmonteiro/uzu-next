@@ -11,6 +11,8 @@
 
 #include <cstddef>
 
+#include "uzu/foundation/dual/operations/multiplies.hpp"
+#include "uzu/foundation/dual/operations/negate.hpp"
 #include "uzu/helpers/keywords.hpp"
 
 namespace uzu {
@@ -23,7 +25,7 @@ class gradient {
   using value_type = double;
 
   /// @brief What a graph of this width runs. Stateless, so the builder itself.
-  template <std::size_t Width>
+  template <std::size_t Width, class T>
   using instance = gradient;
 
   /// @brief Builds the algorithm from `lr`, which defaults to 0.1.
@@ -34,14 +36,14 @@ class gradient {
   }
 
   /// @brief Nothing to size, so the instance is a copy of the builder.
-  template <std::size_t Width>
-  constexpr auto build() const -> instance<Width> {
+  template <std::size_t Width, class T>
+  constexpr auto build() const -> instance<Width, T> {
     return *this;
   }
 
   /// @brief The delta for one bounded gradient component.
-  template <std::size_t Index>
-  constexpr auto step(value_type slope) -> value_type {
+  template <std::size_t Index, class T>
+  constexpr auto step(const T &slope) -> T {
     return -rate_ * slope;
   }
 

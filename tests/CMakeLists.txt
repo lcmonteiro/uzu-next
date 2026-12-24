@@ -14,6 +14,7 @@ set(UZU_COMPILE_TIME_TESTS
   graph_contracts_test.cpp
   graph_concepts_test.cpp
   graph_enable_test.cpp
+  graph_nested_test.cpp
   graph_many_edges_test.cpp
   tuple_test.cpp
   ranges_test.cpp

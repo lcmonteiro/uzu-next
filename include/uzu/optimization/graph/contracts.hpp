@@ -84,23 +84,32 @@ concept edge_like =
                decltype(impl::named_by_base(std::declval<const E &>())),
                typename E::measurement_type, E::dimension>>;
 
-/// @brief An algorithm a graph of @p Width indices can run: a builder whose `build<Width>()`
-/// returns its `instance<Width>`, which takes a `step<Index>` per index. See
-/// `uzu/optimization/algorithm.hpp` for why it is two types.
-template <class A, std::size_t Width>
-concept algorithm_for =
-    requires {
-      typename A::value_type;
-      typename A::template instance<Width>;
-    } &&
-    requires(
-        const A &builder, typename A::template instance<Width> &instance,
-        typename A::value_type slope) {
-      { builder.template build<Width>() } -> std::same_as<typename A::template instance<Width>>;
-      { instance.template step<0>(slope) } -> std::convertible_to<typename A::value_type>;
-    };
+/// @brief An algorithm a graph of @p Width indices over the scalar @p T can run: a builder whose
+/// `build<Width, T>()` returns its `instance<Width, T>`, which takes a `step<Index>` per index.
+/// See `uzu/optimization/algorithm.hpp` for why it is two types.
+template <class A, std::size_t Width, class T = double>
+concept algorithm_for = requires {
+  typename A::template instance<Width, T>;
+} && requires(const A &builder, typename A::template instance<Width, T> &instance, const T &slope) {
+  { builder.template build<Width, T>() } -> std::same_as<typename A::template instance<Width, T>>;
+  { instance.template step<0>(slope) } -> std::convertible_to<T>;
+};
 
 namespace impl {
+
+/// @brief The scalar the first of @p Nodes holds, or `double` if there are none.
+template <class... Nodes>
+struct first_scalar {
+  using type = double;
+};
+
+template <class Node, class... Rest>
+struct first_scalar<Node, Rest...> {
+  using type = typename Node::value_type;
+};
+
+template <class... Nodes>
+using scalar_of = typename first_scalar<Nodes...>::type;
 
 /// @brief Whether @p Edge's `error` takes one argument per element of @p Inputs, a `std::tuple`.
 template <class Edge, class Inputs>

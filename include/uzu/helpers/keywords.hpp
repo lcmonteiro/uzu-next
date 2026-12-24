@@ -10,6 +10,9 @@
 #include <array>
 #include <cstddef>
 #include <type_traits>
+#include <utility>
+
+#include "uzu/foundation/dual/number.hpp"
 
 namespace uzu {
 namespace impl {
@@ -110,7 +113,21 @@ struct keyword_set {
   }
 };
 
-/// @brief Finds the argument carrying Tag among the ones given.
+/// @brief Copies @p given into @p N slots, broadcasting a single value across them all.
+///
+/// What lets `sigma = {2.0}` stand for a whole row of alike sigmas. The count is checked here
+/// rather than at the use, so an argument of the wrong width is caught where it is written. The
+/// values are lifted, so plain ones are constants where @p T is a dual number.
+template <class T, std::size_t N, class U, std::size_t M>
+constexpr auto broadcast(const std::array<U, M> &given) -> std::array<T, N> {
+  static_assert(M == 1 || M == N, "a keyword takes one value per slot, or a single one for all");
+
+  return [&]<std::size_t... Is>(std::index_sequence<Is...>) {
+    return std::array<T, N>{dual::lift<T>(given[M == 1 ? 0 : Is])...};
+  }(std::make_index_sequence<N>{});
+}
+
+/// @brief Finds the argument carrying Tag among the ones given, in the fallback's scalar type.
 ///
 /// The recursion is over the argument list of one constructor call, which is
 /// as long as the number of keywords, so it never gets deep.
@@ -124,25 +141,10 @@ constexpr auto find(const std::array<T, N> &fallback, const Argument &head, cons
   if constexpr (tagged<Tag, Argument>) {
     static_assert(std::decay_t<Argument>::size == N, "keyword given the wrong number of values");
     (void)fallback;
-    return head.values;
+    return broadcast<T, N>(head.values);
   } else {
     return find<Tag>(fallback, rest...);
   }
-}
-
-/// @brief Copies @p given into @p N slots, broadcasting a single value across them all.
-///
-/// What lets `sigma = {2.0}` stand for a whole row of alike sigmas. The count is checked here
-/// rather than at the use, so an argument of the wrong width is caught where it is written.
-template <class T, std::size_t N, class U, std::size_t M>
-constexpr auto broadcast(const std::array<U, M> &given) -> std::array<T, N> {
-  static_assert(M == 1 || M == N, "a keyword takes one value per slot, or a single one for all");
-
-  std::array<T, N> out{};
-  for (std::size_t i = 0; i < N; ++i) {
-    out[i] = static_cast<T>(given[M == 1 ? 0 : i]);
-  }
-  return out;
 }
 
 /// @brief Finds the argument carrying Tag and spreads it over the fallback's width.

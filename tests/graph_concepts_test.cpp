@@ -111,25 +111,30 @@ static_assert(uzu::algorithm_for<uzu::momentum, 0>, "at any width, an empty grap
 
 /// @brief Names an instance but cannot build one.
 struct no_build {
-  using value_type = double;
-  template <std::size_t Width>
+  template <std::size_t Width, class T>
   using instance = no_build;
 };
 
 /// @brief Builds an instance whose step takes nothing to step on.
 struct no_slope {
-  using value_type = double;
-  template <std::size_t Width>
+  template <std::size_t Width, class T>
   using instance = no_slope;
-  template <std::size_t Width>
-  constexpr auto build() const -> instance<Width> {
+  template <std::size_t Width, class T>
+  constexpr auto build() const -> instance<Width, T> {
     return *this;
   }
   template <std::size_t Index>
-  constexpr auto step() -> value_type {
+  constexpr auto step() -> double {
     return 0.0;
   }
 };
+
+// Over a dual number, the ones whose step depends on the gradient's size and not only its sign.
+using dual_scalar = dual::number<double, 0>;
+
+static_assert(uzu::algorithm_for<uzu::gradient, 4, dual_scalar>, "gradient differentiates");
+static_assert(uzu::algorithm_for<uzu::momentum, 4, dual_scalar>, "and momentum");
+static_assert(!uzu::algorithm_for<uzu::rprop, 4, dual_scalar>, "rprop has nothing to say there");
 
 static_assert(!uzu::algorithm_for<no_build, 4>, "an algorithm must build its instance");
 static_assert(!uzu::algorithm_for<no_slope, 4>, "whose step takes a slope");

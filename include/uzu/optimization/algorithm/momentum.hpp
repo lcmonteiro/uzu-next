@@ -12,6 +12,10 @@
 #include <array>
 #include <cstddef>
 
+#include "uzu/foundation/dual/number.hpp"
+#include "uzu/foundation/dual/operations/multiplies.hpp"
+#include "uzu/foundation/dual/operations/negate.hpp"
+#include "uzu/foundation/dual/operations/plus.hpp"
 #include "uzu/helpers/keywords.hpp"
 
 namespace uzu {
@@ -36,22 +40,21 @@ class momentum {
  public:
   using value_type = double;
 
-  /// @brief Momentum over a graph of known width: the velocities included.
+  /// @brief Momentum over a graph of known width and scalar: the velocities included.
   ///
   /// This is what the graph holds, and what the builder exists to produce. It is a separate type
   /// only so that the velocity can be a `std::array` sized by the width, which is not known where
-  /// the builder is written.
-  template <std::size_t Width>
+  /// the builder is written. The velocities are in the graph's scalar: where that is a dual
+  /// number, they carry its derivatives from one pass to the next.
+  template <std::size_t Width, class T>
   class instance {
    public:
-    using value_type = double;
-
     constexpr instance(value_type rate, value_type decay) : rate_{rate}, decay_{decay} {
     }
 
     /// @brief The delta for one bounded gradient component.
     template <std::size_t Index>
-    constexpr auto step(value_type slope) -> value_type {
+    constexpr auto step(const T &slope) -> T {
       static_assert(Index < Width, "index outside the graph this instance was built for");
 
       auto &v = velocity_[Index];
@@ -64,7 +67,7 @@ class momentum {
    private:
     value_type rate_{};
     value_type decay_{};
-    std::array<value_type, Width> velocity_{};
+    std::array<T, Width> velocity_ = dual::filled<std::array<T, Width>>(0);
   };
 
   /// @brief Builds the algorithm from `lr` and `beta`, defaulting to 0.1 and 0.9.
@@ -76,9 +79,9 @@ class momentum {
   }
 
   /// @brief The instance a graph of this width runs, with every velocity at rest.
-  template <std::size_t Width>
-  constexpr auto build() const -> instance<Width> {
-    return instance<Width>{rate_, decay_};
+  template <std::size_t Width, class T>
+  constexpr auto build() const -> instance<Width, T> {
+    return instance<Width, T>{rate_, decay_};
   }
 
  private:

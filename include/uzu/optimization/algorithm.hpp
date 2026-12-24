@@ -14,27 +14,32 @@
 ///
 /// That is why the algorithm headers include nothing from `graph/` or `kernel.hpp` - and why they
 /// sit beside the graph rather than inside it - and why the graph names no algorithm, only the
-/// template parameter it was handed. The two share only `uzu/helpers/keywords.hpp`, which is
-/// neither one's -- and that is why the keywords sit above both rather than inside either.
+/// template parameter it was handed. The two share only `uzu/helpers/keywords.hpp` and the dual
+/// numbers, which are neither one's -- and that is why those sit above both rather than inside
+/// either.
 ///
 /// ## An algorithm builds a template instance
 ///
 /// What the caller writes is not the thing that runs. An algorithm keeping one value per dual
-/// index wants `std::array<value_type, Width>` for it, and `Width` is the graph's to know - but
-/// the algorithm is written down before the graph it is handed to exists. So an algorithm is a
-/// builder: it carries the hyper-parameters, names the instance a given width calls for, and
-/// builds one on request.
+/// index wants `std::array<T, Width>` for it, and `Width` and the scalar `T` are the graph's to
+/// know - but the algorithm is written down before the graph it is handed to exists. So an
+/// algorithm is a builder: it carries the hyper-parameters, names the instance a given width and
+/// scalar call for, and builds one on request.
 ///
 /// ```cpp
-/// template <std::size_t Width>
-/// using instance = ...;                             // on the builder
+/// template <std::size_t Width, class T>
+/// using instance = ...;                                // on the builder
 ///
-/// template <std::size_t Width>
-/// constexpr auto build() const -> instance<Width>;  // on the builder
+/// template <std::size_t Width, class T>
+/// constexpr auto build() const -> instance<Width, T>;  // on the builder
 ///
 /// template <std::size_t Index>
-/// value_type step(value_type slope);                // on the instance
+/// T step(const T &slope);                              // on the instance
 /// ```
+///
+/// `T` is what the graph's nodes hold: `double`, or a dual number for a graph that differentiates
+/// its own fit. State kept in it starts from `dual::filled<...>(0)`, which is a constant either
+/// way.
 ///
 /// The split is invisible at the call site - `momentum{lr = 0.01, beta = 0.9}` is still what gets
 /// written - and it buys four things over sizing the state at run time: the storage is an array

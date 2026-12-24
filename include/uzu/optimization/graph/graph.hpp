@@ -69,21 +69,32 @@ class graph<Algorithm, nodes<Ns...>, edges<Es...>> {
   static_assert(
       impl::edges_are_edges<typename Es::target_type...>,
       "an edge is not a uzu::edge_like: derive it from uzu::edge<itself, ...>");
-  static_assert(
-      algorithm_for<Algorithm, layout::width>,
-      "the algorithm is not a uzu::algorithm_for: see uzu/optimization/algorithm.hpp");
   static_assert(layout::distinct_keys, "two nodes are declared under the same key");
   static_assert(impl::edges_resolve<layout, Es...>, "an edge links a key no node declares");
 
  public:
-  using value_type = double;
+  /// @brief The scalar the graph is worked out in: the one its nodes hold.
+  ///
+  /// With `double` nodes it is `double`. With nodes that hold a dual number, every pass carries
+  /// that number's derivatives through the error, the kernel, the algorithm and `plus`, so that
+  /// after a fit each estimate holds the derivative of the fit itself.
+  using value_type = impl::scalar_of<typename Ns::target_type...>;
+
+  static_assert(
+      (std::is_same_v<value_type, typename Ns::target_type::value_type> && ...),
+      "the nodes of a graph must all hold the same scalar");
+  static_assert(
+      algorithm_for<Algorithm, layout::width, value_type>,
+      "the algorithm is not a uzu::algorithm_for this scalar: see uzu/optimization/algorithm.hpp");
 
   /// @brief How many dual indices the graph takes up: one per dimension of
   /// each declared node, and nothing more.
   static constexpr std::size_t width = layout::width;
 
   explicit constexpr graph(const Algorithm &algorithm, nodes<Ns...> ns, edges<Es...> es)
-      : algorithm_{algorithm.template build<width>()}, nodes_{ns.entries}, edges_{es.entries} {
+      : algorithm_{algorithm.template build<width, value_type>()},
+        nodes_{ns.entries},
+        edges_{es.entries} {
   }
 
   /// @brief Runs the fit, in place. The step size belongs to the algorithm;
@@ -115,9 +126,9 @@ class graph<Algorithm, nodes<Ns...>, edges<Es...>> {
   /// @brief What the algorithm builds for a graph this wide.
   ///
   /// An algorithm keeping one value per dual index wants that storage sized by the width, and the
-  /// width is not known where the algorithm is written - so the algorithm is a builder, and this
-  /// is what it builds, asked for here where the width is settled.
-  using algorithm_type = typename Algorithm::template instance<width>;
+  /// width is not known where the algorithm is written, nor the scalar - so the algorithm is a
+  /// builder, and this is what it builds, asked for here where the width is settled.
+  using algorithm_type = typename Algorithm::template instance<width, value_type>;
 
   // ---------------------------------------------------------------------------------------------
   // The error.

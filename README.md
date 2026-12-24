@@ -392,7 +392,7 @@ closes in geometrically near the minimum, where the kernel flattens the
 gradient and both descent rules crawl.
 
 What the caller writes is a *builder*: it carries the hyper-parameters, and the
-graph asks it for an instance at the graph's own width. That is what lets the
+graph asks it for an instance at the graph's own width and scalar. That is what lets the
 per-index state be an array rather than an allocation, and one builder be
 handed to two graphs without them treading on each other. See
 [algorithm.hpp](include/uzu/optimization/algorithm.hpp) for what
@@ -444,6 +444,7 @@ actually built.
 | [graph_descent_test.cpp](tests/graph_descent_test.cpp) | The error never rises across 200 passes, and an exact reflection symmetry survives the fit. |
 | [graph_algorithm_test.cpp](tests/graph_algorithm_test.cpp) | `beta = 0` is plain descent exactly; the velocity accumulates as written; a builder carries no state; momentum converges in fewer passes. |
 | [graph_enable_test.cpp](tests/graph_enable_test.cpp) | A disabled edge leaves the error and gradient exactly as if it were not declared; a disabled node is held while its neighbour moves; both switch back on. |
+| [graph_nested_test.cpp](tests/graph_nested_test.cpp) | A graph over dual numbers: the fit is the plain one to the bit, and carries its own derivatives by a measurement, an edge sigma and a node sigma, checked against finite differences of the whole fit, with `gradient` and with `momentum`. |
 | [graph_contracts_test.cpp](tests/graph_contracts_test.cpp) | The edge contract on its own: an edge over an undeclared key is caught, and an empty edge list passes. The node and edge bases cannot be sliced or used alone. |
 | [graph_concepts_test.cpp](tests/graph_concepts_test.cpp) | `node_like`, `edge_like` and `algorithm_for` accept the library's own types, and classes derived from them, and reject each mistake they exist for: a node without `plus`, a base naming the wrong class, an edge's `error` taking the wrong number of nodes, an algorithm that cannot build or step. |
 | [keyed_layout_test.cpp](tests/keyed_layout_test.cpp) | The generic layout: lookups, offsets, width, and a repeated key caught, with no graph involved. |

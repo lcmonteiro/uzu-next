@@ -10,6 +10,7 @@
 #include <compare>
 #include <cstddef>
 #include <type_traits>
+#include <utility>
 
 namespace dual {
 
@@ -196,6 +197,7 @@ concept liftable_to = impl::is_liftable<S, T>::value;
 
 template <class T, class S>
 constexpr auto lift(const S &from) -> T {
+  static_assert(liftable_to<S, T>, "lifting to a type that cannot hold every derivative given");
   if constexpr (!is_number_v<T>) {
     return static_cast<T>(from);
   } else if constexpr (liftable_to<S, typename T::value_type>) {
@@ -204,6 +206,19 @@ constexpr auto lift(const S &from) -> T {
   } else {
     return T(from);
   }
+}
+
+/// @brief An array with every element the constant @p from, lifted.
+///
+/// `Array{}` is not that for dual numbers: like any made from a value alone, its elements would
+/// be seeded.
+/// @tparam Array A `std::array`, or a type built from its elements in braces like one.
+template <class Array, class S>
+constexpr auto filled(const S &from) -> Array {
+  using value_type = typename Array::value_type;
+  return [&]<std::size_t... Is>(std::index_sequence<Is...>) {
+    return Array{((void)Is, lift<value_type>(from))...};
+  }(std::make_index_sequence<std::tuple_size_v<Array>>{});
 }
 
 /// @brief Numbers compare by value, with each other and with a constant on either side - a scalar,

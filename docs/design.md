@@ -169,20 +169,20 @@ built rather than fixed inside the fit. What the caller writes, though, is not
 the thing that runs: **an algorithm is a builder of template instances.**
 
 ```cpp
-template <std::size_t Width>
-using instance = ...;                              // on the builder
+template <std::size_t Width, class T>
+using instance = ...;                                 // on the builder
 
-template <std::size_t Width>
-constexpr auto build() const -> instance<Width>;   // on the builder
+template <std::size_t Width, class T>
+constexpr auto build() const -> instance<Width, T>;   // on the builder
 
 template <std::size_t Index>
-auto step(value_type slope) -> value_type;         // on the instance
+auto step(const T &slope) -> T;                       // on the instance
 ```
 
 An algorithm that keeps one value per dual index wants that state to be a
-`std::array<value_type, Width>` - but `Width` is the graph's to know, and the
+`std::array<T, Width>` - but `Width` and the scalar `T` are the graph's to know, and the
 algorithm is written down before the graph it is handed to exists. So the
-builder carries the hyper-parameters, names the instance a given width calls
+builder carries the hyper-parameters, names the instance a given width and scalar call
 for, and builds one on request. A stateless algorithm is its own instance and
 builds a copy of itself.
 
@@ -210,8 +210,8 @@ whichever dimension it came from. `gradient` is then the whole of the
 plain rule:
 
 ```cpp
-template <std::size_t Index>
-auto step(value_type slope) -> value_type {
+template <std::size_t Index, class T>
+auto step(const T &slope) -> T {
   return -rate_ * slope;
 }
 ```
@@ -356,8 +356,24 @@ Two things follow from the levels being separate:
   number may carry fewer indices than the value type; one it would have to drop is an error.
 - **A constant is written `lift<T>(2.0)`, never `T{2.0}`.** A number built from a value alone is a
   fresh variable, seeded at one along every index. With `T` a plain `double` the two are the same,
-  which is what makes the second easy to write by mistake in generic code. The graph and its
-  kernel still write `T{0}` and `T{1}`, so they take plain scalars only for now.
+  which is what makes the second easy to write by mistake in generic code. A whole array of one
+  is `filled<std::array<T, 2>>(0)`, never `std::array<T, 2>{}`.
+
+### A fit that carries its own derivatives
+
+A graph works in the scalar its nodes hold. If that is a dual number - `node<..., std::array<t,
+2>, 2>` with `t = number<double, 0, 1>` - the error it accumulates is a dual of those, and every
+pass carries `d/dt` through the kernel, the algorithm's state and `plus`. After `fit`, each
+estimate holds the derivative of the fit itself: of all the passes that were run, not of the
+minimum they head for. `tests/graph_nested_test.cpp` holds it, against finite differences of the
+whole fit, and holds the estimates to be those of the plain fit to the bit.
+
+- The nodes of a graph must share one scalar. An edge need not: one that depends on nothing
+  unknown stays over `double`, and its values are constants.
+- What is written plain - `init`, `sigma`, or either left out - is a constant.
+- `rprop` is refused over dual numbers. It reads only the gradient's sign, whose derivative is
+  zero, so it would report that nothing matters.
+- `lr` and `beta` are plain, so a fit is not yet differentiated by them.
 
 ## What the fit does, per pass
 
