@@ -11,6 +11,10 @@
 #include <functional>
 
 #include "uzu/foundation/dual/operations/base.hpp"
+#include "uzu/foundation/dual/operations/log.hpp"
+#include "uzu/foundation/dual/operations/minus.hpp"
+#include "uzu/foundation/dual/operations/multiplies.hpp"
+#include "uzu/foundation/dual/operations/plus.hpp"
 
 namespace dual {
 /// @brief Binary functor for exponentiation and its derivatives for dual
@@ -19,7 +23,8 @@ struct pow_operation : binary_operation<pow_operation> {
   /// @brief Computes the exponentiation of two values.
   template <class T>
   auto value(const T &v1, const T &v2) const {
-    return std::pow(v1, v2);
+    using std::pow;
+    return pow(v1, v2);
   }
 
   /// @brief Derivative of pow(n1.v, n2.v) when base and exponent both carry the index.
@@ -41,16 +46,29 @@ struct pow_operation : binary_operation<pow_operation> {
   }
 
  private:
+  /// @brief Whether @p x is the constant zero: at every level, its derivatives too. A number that
+  /// is zero but varies is not, and has to go through the formula for them to come out.
+  template <class T>
+  static auto vanishes(const T &x) -> bool {
+    return x == T{0};
+  }
+
+  template <class T, std::size_t... Dn>
+  static auto vanishes(const number<T, Dn...> &x) -> bool {
+    return vanishes(x.value()) && (vanishes(x.template dvalue<Dn>()) && ...);
+  }
+
   /// @brief What the base contributes: `y * x^(y-1) * dx`.
   ///
   /// Zero when the exponent is zero: `x^0` is the constant one, and evaluating the formula at
   /// `x = 0` would multiply zero by `0^-1`, which is NaN.
   template <class T>
   static auto base_term(const T &x, const T &y, const T &dx) -> T {
-    if (y == T{0}) {
-      return T{0};
+    if (vanishes(y)) {
+      return lift<T>(0);
     }
-    return y * std::pow(x, y - T{1}) * dx;
+    using std::pow;
+    return y * pow(x, y - lift<T>(1)) * dx;
   }
 
   /// @brief What the exponent contributes: `x^y * ln(x) * dy`.
@@ -59,12 +77,17 @@ struct pow_operation : binary_operation<pow_operation> {
   /// with a positive exponent, which is the limit of `x^y * ln(x)`. Evaluating the formula in
   /// either case would multiply zero by `ln(0)`, which is NaN. A negative base with a varying
   /// exponent has no real derivative and stays NaN.
+  ///
+  /// Where `x` is itself a number passing through zero, the limit's own derivative is zero only
+  /// for `y > 1`.
   template <class T>
   static auto exponent_term(const T &x, const T &y, const T &dy) -> T {
-    if (dy == T{0} || (x == T{0} && y > T{0})) {
-      return T{0};
+    if (vanishes(dy) || (vanishes(x) && y > 0) || (x == 0 && y > 1)) {
+      return lift<T>(0);
     }
-    return std::pow(x, y) * std::log(x) * dy;
+    using std::log;
+    using std::pow;
+    return pow(x, y) * log(x) * dy;
   }
 };
 

@@ -11,6 +11,8 @@
 #include <functional>
 
 #include "uzu/foundation/dual/operations/base.hpp"
+#include "uzu/foundation/dual/operations/divides.hpp"
+#include "uzu/foundation/dual/operations/multiplies.hpp"
 
 namespace dual {
 /// @brief Functor for computing square root and its derivative for dual
@@ -19,13 +21,15 @@ struct sqrt_operation : unary_operation<sqrt_operation> {
   /// @brief Computes the square root of a value.
   template <class T>
   auto value(const T &v) const {
-    return std::sqrt(v);
+    using std::sqrt;
+    return sqrt(v);
   }
 
   /// @brief Computes the derivative of the square root operation.
   template <class T>
   auto dvalue(const duo<T> &n) const {
-    return n.d / (static_cast<T>(2.0) * std::sqrt(n.v));
+    using std::sqrt;
+    return n.d / (lift<T>(2) * sqrt(n.v));
   }
 };
 

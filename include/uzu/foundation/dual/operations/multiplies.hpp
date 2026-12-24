@@ -11,6 +11,7 @@
 #include <functional>
 
 #include "uzu/foundation/dual/operations/base.hpp"
+#include "uzu/foundation/dual/operations/plus.hpp"
 
 namespace dual {
 /// @brief Binary functor for multiplication and its derivatives for dual

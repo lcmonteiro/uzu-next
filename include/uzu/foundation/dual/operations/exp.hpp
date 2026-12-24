@@ -15,6 +15,7 @@
 #include <functional>
 
 #include "uzu/foundation/dual/operations/base.hpp"
+#include "uzu/foundation/dual/operations/multiplies.hpp"
 
 namespace dual {
 /// @brief Functor for computing the exponential function and its derivative for
@@ -23,13 +24,15 @@ struct exp_operation : unary_operation<exp_operation> {
   /// @brief Computes the exponential of a value.
   template <class T>
   auto value(const T &v) const {
-    return std::exp(v);
+    using std::exp;
+    return exp(v);
   }
 
   /// @brief Computes the derivative of the exponential function.
   template <class T>
   auto dvalue(const duo<T> &n) const {
-    return std::exp(n.v) * n.d;
+    using std::exp;
+    return exp(n.v) * n.d;
   }
 };
 

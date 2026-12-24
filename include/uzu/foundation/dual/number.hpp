@@ -12,13 +12,29 @@
 #include <type_traits>
 
 namespace dual {
+
+/// @brief @p from as a constant of type @p T: a value nothing carried by @p T depends on, beyond
+/// what @p from already says. Defined below, once `number` is.
+template <class T, class S>
+constexpr auto lift(const S &from) -> T;
+
 /// @brief A value and its derivatives with respect to the variables `Dn...`, one per index.
+///
+/// `T` may itself be a number, and then every derivative is differentiated in turn:
+/// `number<number<double, 7>, 0>` carries `d/dx0`, and `d/dx7` of both the value and of `d/dx0`.
+/// The two levels are separate, so an index may be used at both without the two being confused.
+/// To get a constant of such a type write `lift<T>(2.0)`, never `T{2.0}`: a number built from a
+/// value alone is a fresh variable, with its derivatives seeded at one.
 template <class T, std::size_t... Dn>
 struct number {
   using value_type = T;
 
   /// @brief How many derivatives it carries: one per index in `Dn`.
   static constexpr std::size_t size = sizeof...(Dn);
+
+  /// @brief Whether it carries index @p D.
+  template <std::size_t D>
+  static constexpr bool carries = ((D == Dn) || ...);
 
   /// @brief A value of zero, every derivative seeded at one.
   constexpr explicit number() = default;
@@ -37,7 +53,8 @@ struct number {
   ///
   /// Each of @p other's indices must be one this number carries too, so nothing is ever dropped.
   template <std::size_t... Ds>
-  constexpr number(const number<T, Ds...> &other) : value_{other.value()}, dvalues_{} {
+  constexpr number(const number<T, Ds...> &other)
+      : value_{other.value()}, dvalues_{((void)Dn, zero)...} {
     (dvalue<Ds>(other.template dvalue<Ds>()), ...);
   }
 
@@ -117,10 +134,13 @@ struct number {
 
  private:
   /// @brief Seed given to a derivative that is not explicitly set.
-  static constexpr T one = T{1};
+  static constexpr T one = lift<T>(1);
 
-  /// @brief The stored scalar value.
-  T value_{};
+  /// @brief What a number holds until told otherwise, and the derivative of a constant.
+  static constexpr T zero = lift<T>(0);
+
+  /// @brief The stored value.
+  T value_ = zero;
 
   /// @brief Flat derivative storage, one slot per index in Dn.
   std::array<T, sizeof...(Dn)> dvalues_{((void)Dn, one)...};
@@ -157,8 +177,37 @@ constexpr bool is_number_like_v = is_number_like<T>::value;
 template <class S>
 concept scalar = std::is_arithmetic_v<S> && !std::is_same_v<S, bool>;
 
-/// @brief Numbers compare by value, with each other and with a scalar on either side, so that a
-/// residual can branch: `x > 0.0 ? x : -x`.
+namespace impl {
+/// @brief Whether an @p S lifts to a @p T: a scalar does to anything, and a number to one of the
+/// same level that carries all of its indices, or to one that nests such a number.
+template <class S, class T>
+struct is_liftable : std::bool_constant<scalar<S>> {};
+
+template <class S, std::size_t... Ds, class T, std::size_t... Dn>
+struct is_liftable<number<S, Ds...>, number<T, Dn...>>
+    : std::bool_constant<
+          (std::is_same_v<S, T> && (number<T, Dn...>::template carries<Ds> && ...)) ||
+          is_liftable<number<S, Ds...>, T>::value> {};
+}  // namespace impl
+
+/// @brief A type whose values `lift<T>` takes.
+template <class S, class T>
+concept liftable_to = impl::is_liftable<S, T>::value;
+
+template <class T, class S>
+constexpr auto lift(const S &from) -> T {
+  if constexpr (!is_number_v<T>) {
+    return static_cast<T>(from);
+  } else if constexpr (liftable_to<S, typename T::value_type>) {
+    using inner = typename T::value_type;
+    return T(lift<inner>(from), lift<inner>(0));
+  } else {
+    return T(from);
+  }
+}
+
+/// @brief Numbers compare by value, with each other and with a constant on either side - a scalar,
+/// or a number the value nests - so that a residual can branch: `x > 0.0 ? x : -x`.
 ///
 /// The derivatives take no part, not even in `==`: two numbers that are equal here may still
 /// differ in them. The other operators, and the scalar on the left, are rewritten by the compiler
@@ -168,7 +217,7 @@ constexpr auto operator==(const number<T, D1...> &n1, const number<T, D2...> &n2
   return n1.value() == n2.value();
 }
 
-template <class T, std::size_t... Ds, scalar S>
+template <class T, std::size_t... Ds, liftable_to<T> S>
 constexpr auto operator==(const number<T, Ds...> &n, const S &s) -> bool {
   return n.value() == s;
 }
@@ -178,7 +227,7 @@ constexpr auto operator<=>(const number<T, D1...> &n1, const number<T, D2...> &n
   return n1.value() <=> n2.value();
 }
 
-template <class T, std::size_t... Ds, scalar S>
+template <class T, std::size_t... Ds, liftable_to<T> S>
 constexpr auto operator<=>(const number<T, Ds...> &n, const S &s) {
   return n.value() <=> s;
 }

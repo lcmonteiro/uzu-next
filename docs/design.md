@@ -343,6 +343,22 @@ explicitly, so `std::sin(x)` on a dual has no viable overload, and a missing inc
 unqualified `sin(x)` with nothing to find either. Neither can quietly take the value and hand
 back a plain `double` with the derivatives dropped.
 
+### Duals of duals
+
+A number's value may itself be a number. `number<number<double, 7>, 0>` carries `d/dx0`, and
+`d/dx7` of everything, `d/dx0` included - the second derivatives a fit needs to be differentiated
+by its own parameters. `tests/dual_nested_test.cpp` holds it.
+
+Two things follow from the levels being separate:
+
+- **A shallower operand is a constant to the outer level.** It is lifted to the deeper one's value
+  type, so `x * t` with `x` an outer number and `t` an inner one gives `d2/dxdt = 1`. The inner
+  number may carry fewer indices than the value type; one it would have to drop is an error.
+- **A constant is written `lift<T>(2.0)`, never `T{2.0}`.** A number built from a value alone is a
+  fresh variable, seeded at one along every index. With `T` a plain `double` the two are the same,
+  which is what makes the second easy to write by mistake in generic code. The graph and its
+  kernel still write `T{0}` and `T{1}`, so they take plain scalars only for now.
+
 ## What the fit does, per pass
 
 1. **Seed.** Every node's estimate becomes a `dual::array`, one dual index per

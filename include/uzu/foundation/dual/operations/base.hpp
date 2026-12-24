@@ -28,15 +28,18 @@ namespace dual {
 ///     broadcast_operation         broadcast_operands
 ///
 /// A binary rule is symmetric on purpose, so `n - 1.0` and `1.0 - n` both resolve. Two numbers
-/// must share their scalar type; a number and a plain `scalar` always combine, the scalar being
-/// converted to the number's type first.
+/// must share their value type. Anything else a number combines with is a constant to it, and is
+/// lifted to its value type first: a plain `scalar`, always, or a number its value nests.
 template <class T>
 concept number_operand = is_number_v<T>;
+
+template <class N, class S>
+concept number_and_constant = is_number_v<N> && liftable_to<S, typename N::value_type>;
 
 template <class T1, class T2>
 concept number_operands = (is_number_v<T1> && is_number_v<T2> &&
                            std::is_same_v<typename T1::value_type, typename T2::value_type>) ||
-                          (is_number_v<T1> && scalar<T2>) || (scalar<T1> && is_number_v<T2>);
+                          number_and_constant<T1, T2> || number_and_constant<T2, T1>;
 
 template <class T>
 concept array_operand = is_array_v<T>;
@@ -119,22 +122,23 @@ struct binary_operation_indices {
 /// @brief Base class for binary operations on numbers.
 template <class Derived>
 struct binary_operation {
-  /// @brief Applies the binary operation to a number and a scalar.
-  /// @tparam T The number's scalar type, which @p s2 is converted to.
-  template <class T, std::size_t... D1, scalar S>
+  /// @brief Applies the binary operation to a number and a constant.
+  /// @tparam T The number's value type, which @p s2 is lifted to.
+  template <class T, std::size_t... D1, liftable_to<T> S>
   constexpr auto operator()(const number<T, D1...> &n1, const S &s2) const {
-    const auto v2 = static_cast<T>(s2);
+    const auto v2 = lift<T>(s2);
     auto result = number<T, D1...>{};
     update_value(n1.value(), v2, result);
     update_dvalues(indices<D1...>{}, n1, v2, result);
     return result;
   }
 
-  /// @brief Applies the binary operation to a scalar and a number.
-  /// @tparam T The number's scalar type, which @p s1 is converted to.
-  template <scalar S, class T, std::size_t... D2>
+  /// @brief Applies the binary operation to a constant and a number.
+  /// @tparam T The number's value type, which @p s1 is lifted to.
+  template <class S, class T, std::size_t... D2>
+    requires liftable_to<S, T>
   constexpr auto operator()(const S &s1, const number<T, D2...> &n2) const {
-    const auto v1 = static_cast<T>(s1);
+    const auto v1 = lift<T>(s1);
     auto result = number<T, D2...>{};
     update_value(v1, n2.value(), result);
     update_dvalues(indices<D2...>{}, v1, n2, result);
@@ -166,12 +170,14 @@ struct binary_operation {
     n.value(self()->value(v1, v2));
   }
 
-  /// @brief Updates the derivative value for a specific index.
+  /// @brief Updates the derivative value for a specific index. An operand that is constant along
+  /// it arrives as a bare value, which may itself be a number.
   template <std::size_t D, class N1, class N2, class N>
   constexpr void update_dvalue(const N1 &n1, const N2 &n2, N &n) const {
-    if constexpr (!is_number_v<N1>) {
+    using constant = typename N::value_type;
+    if constexpr (std::is_same_v<N1, constant>) {
       n.template dvalue<D>(self()->dvalue(n1, make_duo<D>(n2)));
-    } else if constexpr (!is_number_v<N2>) {
+    } else if constexpr (std::is_same_v<N2, constant>) {
       n.template dvalue<D>(self()->dvalue(make_duo<D>(n1), n2));
     } else {
       n.template dvalue<D>(self()->dvalue(make_duo<D>(n1), make_duo<D>(n2)));

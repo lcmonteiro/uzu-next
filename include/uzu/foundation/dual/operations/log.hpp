@@ -9,9 +9,9 @@
 
 #include <cmath>
 #include <functional>
-#include <limits>
 
 #include "uzu/foundation/dual/operations/base.hpp"
+#include "uzu/foundation/dual/operations/divides.hpp"
 
 namespace dual {
 /// @brief Functor for computing the natural logarithm and its derivative for
@@ -20,7 +20,8 @@ struct log_operation : unary_operation<log_operation> {
   /// @brief Computes the natural logarithm of a value.
   template <class T>
   auto value(const T &v) const {
-    return std::log(v);
+    using std::log;
+    return log(v);
   }
 
   /// @brief The derivative of the logarithm, `n.d / n.v`.
@@ -29,8 +30,9 @@ struct log_operation : unary_operation<log_operation> {
   /// which is the limit there.
   template <class T>
   auto dvalue(const duo<T> &n) const {
-    if (n.v < static_cast<T>(0)) {
-      return std::numeric_limits<T>::quiet_NaN();
+    using std::log;
+    if (n.v < 0) {
+      return log(n.v);  // NaN, at every level
     }
     return n.d / n.v;
   }

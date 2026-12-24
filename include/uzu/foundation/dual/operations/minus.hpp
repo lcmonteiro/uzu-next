@@ -10,6 +10,7 @@
 #include <functional>
 
 #include "uzu/foundation/dual/operations/base.hpp"
+#include "uzu/foundation/dual/operations/negate.hpp"
 
 namespace dual {
 /// @brief Binary functor for subtraction and its derivatives for dual numbers.

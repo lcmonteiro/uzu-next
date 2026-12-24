@@ -11,6 +11,8 @@
 #include <functional>
 
 #include "uzu/foundation/dual/operations/base.hpp"
+#include "uzu/foundation/dual/operations/cos.hpp"
+#include "uzu/foundation/dual/operations/multiplies.hpp"
 
 namespace dual {
 /// @brief Functor for computing sine and its derivative for dual numbers.
@@ -18,13 +20,15 @@ struct sin_operation : unary_operation<sin_operation> {
   /// @brief Computes the sine of a value.
   template <class T>
   auto value(const T &v) const {
-    return std::sin(v);
+    using std::sin;
+    return sin(v);
   }
 
   /// @brief Computes the derivative of the sine operation.
   template <class T>
   auto dvalue(const duo<T> &n) const {
-    return std::cos(n.v) * n.d;
+    using std::cos;
+    return cos(n.v) * n.d;
   }
 };
 
