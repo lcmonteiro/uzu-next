@@ -129,6 +129,9 @@ constexpr auto broadcast(const std::array<U, M> &given) -> std::array<T, N> {
 
 /// @brief Finds the argument carrying Tag among the ones given, in the fallback's scalar type.
 ///
+/// Values already of that type are returned as they are: copying them one by one instead makes
+/// GCC generate a measurably slower fit.
+///
 /// The recursion is over the argument list of one constructor call, which is
 /// as long as the number of keywords, so it never gets deep.
 template <class Tag, class T, std::size_t N>
@@ -141,7 +144,11 @@ constexpr auto find(const std::array<T, N> &fallback, const Argument &head, cons
   if constexpr (tagged<Tag, Argument>) {
     static_assert(std::decay_t<Argument>::size == N, "keyword given the wrong number of values");
     (void)fallback;
-    return broadcast<T, N>(head.values);
+    if constexpr (std::is_same_v<typename std::decay_t<Argument>::value_type, T>) {
+      return head.values;
+    } else {
+      return broadcast<T, N>(head.values);
+    }
   } else {
     return find<Tag>(fallback, rest...);
   }
