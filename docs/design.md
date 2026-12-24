@@ -358,6 +358,8 @@ Two things follow from the levels being separate:
   fresh variable, seeded at one along every index. With `T` a plain `double` the two are the same,
   which is what makes the second easy to write by mistake in generic code. A whole array of one
   is `filled<std::array<T, 2>>(0)`, never `std::array<T, 2>{}`.
+- **A variable is written `variable<T, 0>(2.0)`.** It varies along index 0 alone, where `T{2.0}`
+  varies along every index `T` carries. An index `T` does not carry is a compile error.
 
 ### A fit that carries its own derivatives
 

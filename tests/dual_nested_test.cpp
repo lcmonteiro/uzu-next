@@ -49,6 +49,32 @@ static_assert(is(lift<outer>(t), {3.0, 1.0, 0.0, 0.0}), "a lifted inner number v
 static_assert(dual::zero<inner, 2>().dvalue<1>().dvalue<7>() == 0.0, "and zero is zero");
 
 // ---------------------------------------------------------------------------------------------
+// Variables: one index each, whatever else the type carries.
+// ---------------------------------------------------------------------------------------------
+
+using pair = dual::number<double, 0, 1>;
+
+constexpr auto first = dual::variable<pair, 0>(3);
+constexpr auto second = dual::variable<pair, 1>(4.0);
+constexpr auto combined = first * first * second;
+
+static_assert(first.value() == 3.0 && first.dvalue<0>() == 1.0 && first.dvalue<1>() == 0.0);
+static_assert(second.value() == 4.0 && second.dvalue<0>() == 0.0 && second.dvalue<1>() == 1.0);
+static_assert(combined.dvalue<0>() == 24.0 && combined.dvalue<1>() == 9.0, "2xy and x^2");
+
+static_assert(is(dual::variable<outer, 0>(2.0), {2.0, 0.0, 1.0, 0.0}), "an outer variable");
+static_assert(is(dual::variable<outer, 0>(t), {3.0, 1.0, 1.0, 0.0}), "whose value varies too");
+
+template <class T, std::size_t D, class S>
+concept makes_variable = requires(const S &from) { dual::variable<T, D>(from); };
+
+static_assert(makes_variable<pair, 1, double>);
+static_assert(!makes_variable<pair, 2, double>, "an index the number does not carry");
+static_assert(!makes_variable<outer, 7, double>, "nor one that only the inner level carries");
+static_assert(!makes_variable<double, 0, double>, "nor a plain type, which carries none");
+static_assert(!makes_variable<pair, 0, pair>, "nor from a number that varies already");
+
+// ---------------------------------------------------------------------------------------------
 // Arithmetic, with a scalar, an inner number and another outer one.
 // ---------------------------------------------------------------------------------------------
 

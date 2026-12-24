@@ -105,20 +105,16 @@ using tracked = dual::number<double, 0, 1, 2>;
 
 constexpr unknowns<double> at{0.3, 1.2, 0.8};
 
-constexpr auto seeded() -> unknowns<tracked> {
-  auto out = unknowns<tracked>{
-      dual::lift<tracked>(at[0]), dual::lift<tracked>(at[1]), dual::lift<tracked>(at[2])};
-  out[0].dvalue<0>(1.0);
-  out[1].dvalue<1>(1.0);
-  out[2].dvalue<2>(1.0);
-  return out;
-}
+constexpr unknowns<tracked> varied{
+    dual::variable<tracked, 0>(at[0]),
+    dual::variable<tracked, 1>(at[1]),
+    dual::variable<tracked, 2>(at[2])};
 
 /// @brief Whether carrying the derivatives leaves the fit exactly as it was.
 template <class Algorithm>
 constexpr auto unchanged(Algorithm algorithm, int passes) -> bool {
   const auto plain = solve(at, algorithm, passes);
-  const auto with = solve(seeded(), algorithm, passes);
+  const auto with = solve(varied, algorithm, passes);
   for (std::size_t i = 0; i < plain.size(); ++i) {
     if (plain[i] != with[i].value()) {
       return false;
@@ -155,7 +151,7 @@ constexpr auto compare(const outcome<tracked> &fitted, Algorithm algorithm, int 
 
 template <class Algorithm>
 constexpr auto differentiate(Algorithm algorithm, int passes) -> report {
-  const auto fitted = solve(seeded(), algorithm, passes);
+  const auto fitted = solve(varied, algorithm, passes);
   auto out = report{.worst = 0.0, .smallest = 1e9};
   compare<0>(fitted, algorithm, passes, out);
   compare<1>(fitted, algorithm, passes, out);
@@ -188,7 +184,7 @@ static_assert(!defaults_vary, "no init and no sigma leave nothing that depends o
 
 constexpr auto held = [] {
   auto a = place<tracked>(init = {1.0, 1.0});
-  auto e = biased<tracked>(init = {seeded()[0], seeded()[0]});
+  auto e = biased<tracked>(init = {varied[0], varied[0]});
   auto g = uzu::graph{momentum{}, nodes{key<0>(a)}, edges{link<0>(e)}};
   a.disable();
   g.fit(iterations = 5);

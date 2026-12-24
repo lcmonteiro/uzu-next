@@ -208,6 +208,22 @@ constexpr auto lift(const S &from) -> T {
   }
 }
 
+/// @brief The variable @p D of a @p T: it holds @p from, varies along index @p D and no other.
+///
+///     using t = dual::number<double, 0, 1>;
+///     auto noise = dual::variable<t, 0>(0.5);
+///     auto bias = dual::variable<t, 1>(0.0);
+///
+/// `t{0.5}` is not that: it is seeded along both indices at once. Of a nested number, @p D is an
+/// index of the outer level, and @p from may be a number the value nests.
+template <class T, std::size_t D, class S>
+  requires(T::template carries<D>) && liftable_to<S, typename T::value_type>
+constexpr auto variable(const S &from) -> T {
+  auto out = lift<T>(from);
+  out.template dvalue<D>(lift<typename T::value_type>(1));
+  return out;
+}
+
 /// @brief An array with every element the constant @p from, lifted.
 ///
 /// `Array{}` is not that for dual numbers: like any made from a value alone, its elements would
