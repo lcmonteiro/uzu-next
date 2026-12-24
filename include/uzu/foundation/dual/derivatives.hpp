@@ -30,7 +30,7 @@ namespace dual {
 template <class T, std::size_t Count>
 constexpr auto zero() {
   using type = typename indices_sequence_t<0, Count>::template type<number, T>;
-  return type{T{0}, T{0}};
+  return type{lift<T>(0), lift<T>(0)};
 }
 
 /// @brief Internal details for reading derivatives out.
