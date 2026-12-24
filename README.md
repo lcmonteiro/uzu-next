@@ -478,7 +478,7 @@ sequence across standard libraries, so both compilers print the same numbers.
 | [include/uzu/helpers/](include/uzu/helpers/) | The keyword vocabulary — `init`, `sigma`, `lr`, `beta`, `iterations` — shared by the graph and the algorithms and owned by neither. |
 | [include/uzu/optimization/](include/uzu/optimization/) | The optimizer: under `graph/`, the `node` and `edge` bases and the `graph` that fits them; beside it, the radial kernel and the algorithms. |
 | [tests/](tests/) | The compile-time suite. Every assertion is a `static_assert`, built against a scalar-generic 2D graph fixture. |
-| [examples/](examples/) | A square recovered from its sides, fitted by the compiler — see [below](#optimization-at-compile-time). |
+| [examples/](examples/) | A square recovered from its sides, fitted by the compiler — see [below](#optimization-at-compile-time). A sensor's bias learnt from recorded runs, by differentiating the fit: [learn_bias.cpp](examples/learn_bias.cpp). |
 | [benchmarks/](benchmarks/) | Compile-time and run-time probes over the width of the derivative set. |
 | [docs/](docs/) | [The optimizer in detail](docs/design.md), and the two documents on the vendored duals. |
 
