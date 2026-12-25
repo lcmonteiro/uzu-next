@@ -1,7 +1,7 @@
 # The examples are built by default, and by CI, so that what the README claims about them stays
 # true. They are not registered with ctest: an example's job is to be read and run by hand, and
 # `compile_time_fit` does its checking with `static_assert` anyway -- building it *is* running it.
-# `learn_bias` runs when it is started, and returns nonzero if it does not find the bias.
+# `learn_bias` runs when it is started, and returns nonzero if it does not find what it looks for.
 #
 # `compile_time_fit` needs the raised constant-evaluation budget on Clang, whose default is about a million steps,
 # and none at all on GCC, whose default is thirty times that. uzu_constexpr_budget() asks for

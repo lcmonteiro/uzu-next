@@ -193,6 +193,63 @@ constexpr auto held = [] {
 
 static_assert(held, "a disabled node stays where it is, and does not come to depend on anything");
 
+// ---------------------------------------------------------------------------------------------
+// A graph whose edges fit a graph: the outer one can learn what the inner one is built with.
+// ---------------------------------------------------------------------------------------------
+
+/// @brief What the inner fit is built with: a sensor's bias and its sigma.
+struct model : uzu::node<model, std::array<double, 2>, 2> {
+  using base = uzu::node<model, std::array<double, 2>, 2>;
+  using base::base;
+
+  constexpr auto plus(const base::point &delta) const -> std::array<double, 2> {
+    return {estimation()[0] + delta[0], estimation()[1] + delta[1]};
+  }
+};
+
+/// @brief How far the inner fit lands from where it is known it should.
+struct outcome_known : uzu::edge<outcome_known, std::array<double, 2>, 2> {
+  using base = uzu::edge<outcome_known, std::array<double, 2>, 2>;
+  using base::base;
+
+  template <class A>
+  constexpr auto error(const A &m) const {
+    using scalar = decltype(get<0>(m) + get<1>(m));
+    const auto fitted =
+        solve(unknowns<scalar>{get<0>(m), get<1>(m), scalar{0.8}}, gradient{lr = 0.1}, 10);
+    return dual::array{fitted[0] - measurement()[0], fitted[1] - measurement()[1]};
+  }
+};
+
+constexpr auto tuned = [] {
+  auto m = model(init = {0.3, 1.2});
+  auto run = outcome_known(init = {0.9, 1.1});
+  auto g = uzu::graph{uzu::rprop{}, nodes{key<0>(m)}, edges{link<0>(run)}};
+
+  const auto slope = g.gradient();
+  const double h = 1e-5;
+  double worst = 0.0;
+  for (std::size_t k = 0; k < 2; ++k) {
+    const auto start = m.estimation();
+    auto up = start;
+    auto down = start;
+    up[k] += h;
+    down[k] -= h;
+    m.estimation(up);
+    const auto above = g.error();
+    m.estimation(down);
+    const auto below = g.error();
+    m.estimation(start);
+    const auto apart = uzu::test::magnitude(slope[k] - (above - below) / (2 * h));
+    worst = apart > worst ? apart : worst;
+  }
+
+  return std::array{worst, slope[0], slope[1]};
+}();
+
+static_assert(tuned[0] < 1e-7, "the outer gradient is that of the inner fit, by both at once");
+static_assert(tuned[1] != 0.0 && tuned[2] != 0.0, "and both do matter");
+
 }  // namespace
 
 /// @brief Everything above has already passed by the time this runs.

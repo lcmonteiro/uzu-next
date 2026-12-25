@@ -1,24 +1,24 @@
 /// ===============================================================================================
 /// @file
 ///
-/// @brief Learning a sensor's bias from fits whose right answer is known.
+/// @brief Learning what is wrong with a sensor, by fitting a graph whose edges fit a graph.
 ///
 /// A robot moves along a corridor with two sensors that say where it is. The lidar is right, give
-/// or take some noise. The sonar reads too far by a fixed amount nobody measured. The graph fuses
-/// the two, so every position it gives is off by a share of that amount.
+/// or take some noise. The sonar reads too far by a fixed amount, and is noisier, and nobody
+/// measured by how much. An inner graph fuses the two into a position, and to do it well it has to
+/// be told both: the bias to take off the sonar, and the sigma to weigh it with.
 ///
-/// There are a few recorded runs where the true position is known. That is enough to find the
-/// bias:
+/// There are a few recorded runs where the true position is known. That is enough to find both,
+/// and it is one more thing to fit, so an outer graph does it:
 ///
-///     1. fit every run with the current guess, and compare each answer with the truth;
-///     2. ask which way the guess has to move for the answers to get closer;
-///     3. move it, and repeat.
+///     node  what is unknown about the sonar: its bias and its sigma
+///     edge  one recorded run: how far the inner graph's position is from the true one
 ///
-/// The second step is what dual numbers are for. The guess is a `dual::variable`, the graph works
-/// in that same scalar, and each fitted position comes out holding its derivative by the guess -
-/// through every pass of the fit, with nothing derived by hand.
+/// The outer graph evaluates an edge on dual numbers, as it does with any other. The edge builds
+/// the inner graph over them, so the position it fits comes out holding its derivatives by the
+/// bias and by the sigma - through every pass, with nothing derived by hand.
 ///
-/// The bias it finds is then a plain number, used in a plain graph over `double`.
+/// What is learnt is then two plain numbers, used in the same inner graph over `double`.
 /// ===============================================================================================
 
 #include <array>
@@ -36,12 +36,17 @@ using uzu::link;
 using uzu::lr;
 using uzu::momentum;
 using uzu::nodes;
+using uzu::rprop;
 using uzu::sigma;
 
 namespace {
 
-/// @brief Where the robot is along the corridor. Over any scalar: `double` to use the graph, a
-/// dual number to learn from it.
+// ---------------------------------------------------------------------------------------------
+// The inner graph: where the robot is. Over any scalar - `double` to use it, dual numbers to
+// learn from it.
+// ---------------------------------------------------------------------------------------------
+
+/// @brief Where the robot is along the corridor.
 template <class T>
 struct position : uzu::node<position<T>, std::array<T, 1>, 1> {
   using base = uzu::node<position<T>, std::array<T, 1>, 1>;
@@ -64,33 +69,14 @@ struct reading : uzu::edge<reading<T>, std::array<T, 1>, 1> {
   }
 };
 
-/// @brief One recorded run: what the two sensors said, and where the robot really was.
-struct record {
-  double lidar;
-  double sonar;
-  double truth;
-};
-
-/// @brief What the sonar adds to every reading. Only the recorded data knows it: nothing below
-/// reads it except to print how close the answer came.
-constexpr double true_bias = 0.4;
-
-/// @brief The recorded runs. The small numbers are the sensors' noise.
-constexpr std::array<record, 4> records{{
-    {.lidar = 1.0 + 0.02, .sonar = 1.0 + true_bias - 0.01, .truth = 1.0},
-    {.lidar = 2.5 - 0.01, .sonar = 2.5 + true_bias + 0.03, .truth = 2.5},
-    {.lidar = 3.2 - 0.03, .sonar = 3.2 + true_bias + 0.01, .truth = 3.2},
-    {.lidar = 4.1 + 0.02, .sonar = 4.1 + true_bias - 0.03, .truth = 4.1},
-}};
-
-/// @brief Fits one run: the position that best agrees with both sensors, the sonar corrected by
-/// @p bias. The same function learns and is used; only @p T differs.
+/// @brief The position that best agrees with both sensors, given the sonar's bias and its sigma.
+/// The lidar's sigma is one: only how the two compare changes the answer.
 template <class T>
-constexpr auto locate(double lidar, double sonar, const T &bias) -> T {
+constexpr auto locate(double lidar, double sonar, const T &bias, const T &spread) -> T {
   auto at = position<T>(init = {lidar}, sigma = {0.01});
 
   auto by_lidar = reading<T>(init = {lidar}, sigma = {1.0});
-  auto by_sonar = reading<T>(init = {sonar - bias}, sigma = {1.0});
+  auto by_sonar = reading<T>(init = {sonar - bias}, sigma = {spread});
 
   auto graph = uzu::graph{
       momentum{lr = 0.01, beta = 0.8},
@@ -101,46 +87,84 @@ constexpr auto locate(double lidar, double sonar, const T &bias) -> T {
   return at.estimation()[0];
 }
 
-/// @brief The mean squared distance between the fitted positions and the true ones.
-template <class T>
-constexpr auto loss(const T &bias) -> T {
-  auto total = T{0};
-  for (const auto &run : records) {
-    const auto off = locate(run.lidar, run.sonar, bias) - run.truth;
-    total = total + off * off;
-  }
-  return total / static_cast<double>(records.size());
-}
+// ---------------------------------------------------------------------------------------------
+// The outer graph: what is wrong with the sonar.
+// ---------------------------------------------------------------------------------------------
 
-/// @brief A scalar that knows its derivative by the one thing being learnt, index 0.
-using tracked = dual::number<double, 0>;
+/// @brief What is unknown about the sonar: its bias, then its sigma.
+struct sonar_model : uzu::node<sonar_model, std::array<double, 2>, 2> {
+  using base = uzu::node<sonar_model, std::array<double, 2>, 2>;
+  using base::base;
+
+  constexpr auto plus(const base::point &delta) const -> std::array<double, 2> {
+    return {estimation()[0] + delta[0], estimation()[1] + delta[1]};
+  }
+};
+
+/// @brief One recorded run: what the lidar said, what the sonar said, and the true position.
+struct recorded_run : uzu::edge<recorded_run, std::array<double, 3>, 1> {
+  using base = uzu::edge<recorded_run, std::array<double, 3>, 1>;
+  using base::base;
+
+  template <class A>
+  constexpr auto error(const A &sonar) const {
+    const auto &[lidar_said, sonar_said, truth] = measurement();
+
+    // The bias carries one index and the sigma another. The inner graph needs one scalar that
+    // carries both, which is what adding them gives.
+    using scalar = decltype(get<0>(sonar) + get<1>(sonar));
+
+    return dual::array{
+        locate<scalar>(lidar_said, sonar_said, get<0>(sonar), get<1>(sonar)) - truth};
+  }
+};
 
 }  // namespace
 
 auto main() -> int {
-  constexpr int steps = 20;
-  constexpr double rate = 0.5;
+  // The sonar adds 0.4 to every reading, and its noise is twice the lidar's: 0.2 against 0.1. The
+  // noise is written out, and balanced, so that the right answer is known: a bias of 0.4, and a
+  // sigma of twice the lidar's.
+  constexpr double true_bias = 0.4;
+  constexpr double true_spread = 2.0;
 
-  double bias = 0.0;  // the wrong guess to start from: a sonar with nothing wrong with it
+  auto r0 = recorded_run(init = {1.0 + 0.1, 1.0 + true_bias + 0.2, 1.0});
+  auto r1 = recorded_run(init = {2.5 - 0.1, 2.5 + true_bias + 0.2, 2.5});
+  auto r2 = recorded_run(init = {3.2 + 0.1, 3.2 + true_bias - 0.2, 3.2});
+  auto r3 = recorded_run(init = {4.1 - 0.1, 4.1 + true_bias - 0.2, 4.1});
 
-  std::printf("step    bias      loss        d(loss)/d(bias)\n");
-  for (int step = 0; step <= steps; ++step) {
-    const auto now = loss(dual::variable<tracked, 0>(bias));
-    if (step % 5 == 0) {
-      std::printf("%4d  %.5f  %.3e  %+.3e\n", step, bias, now.value(), now.dvalue<0>());
-    }
-    bias -= rate * now.dvalue<0>();
+  // The wrong guess to start from: a sonar with no bias, as good as the lidar.
+  auto sonar = sonar_model(init = {0.0, 1.0});
+
+  auto tuner = uzu::graph{
+      rprop{lr = 0.1},
+      nodes{key<0>(sonar)},
+      edges{link<0>(r0), link<0>(r1), link<0>(r2), link<0>(r3)}};
+
+  std::printf("pass    bias    sigma   error\n");
+  for (int pass = 0; pass <= 40; pass += 10) {
+    std::printf(
+        "%4d  %.4f  %.4f  %.3e\n",
+        pass,
+        sonar.estimation()[0],
+        sonar.estimation()[1],
+        tuner.error());
+    tuner.fit(iterations = 10);
   }
 
-  // From here on nothing is a dual number: the bias is a constant like any other.
-  const double lidar = 5.0;
-  const double sonar = 5.0 + true_bias;
-  std::printf("\nlearnt bias %.3f, true bias %.3f\n", bias, true_bias);
-  std::printf(
-      "a new run at 5.000: %.3f without it, %.3f with it\n",
-      locate(lidar, sonar, 0.0),
-      locate(lidar, sonar, bias));
+  // From here on nothing is a dual number: what was learnt is two constants like any other.
+  const auto [bias, spread] = sonar.estimation();
 
-  // As near as the noise in the records lets it come.
-  return std::abs(bias - true_bias) < 0.02 ? 0 : 1;
+  std::printf(
+      "\nlearnt bias %.3f (true %.3f), sigma %.3f (true %.3f)\n",
+      bias,
+      true_bias,
+      spread,
+      true_spread);
+  std::printf(
+      "a new run at 5.000, both sensors exact but for the bias: %.3f before, %.3f after\n",
+      locate(5.0, 5.0 + true_bias, 0.0, 1.0),
+      locate(5.0, 5.0 + true_bias, bias, spread));
+
+  return std::abs(bias - true_bias) < 0.01 && std::abs(spread - true_spread) < 0.05 ? 0 : 1;
 }
