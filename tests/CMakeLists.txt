@@ -30,6 +30,7 @@ set(UZU_RUNTIME_TESTS
   dual_array_test.cpp
   dual_pow_test.cpp
   dual_nested_test.cpp
+  bounded_test.cpp
   optimization_trajectory_test.cpp)
 
 # A thousand passes over a four-pose chain runs past the budget the others need, so this one asks
