@@ -104,7 +104,7 @@ constexpr auto locate(double lidar, double sonar, const T &bias) -> T {
 /// @brief The mean squared distance between the fitted positions and the true ones.
 template <class T>
 constexpr auto loss(const T &bias) -> T {
-  auto total = dual::lift<T>(0);
+  auto total = T{0};
   for (const auto &run : records) {
     const auto off = locate(run.lidar, run.sonar, bias) - run.truth;
     total = total + off * off;

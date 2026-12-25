@@ -38,8 +38,7 @@
 /// ```
 ///
 /// `T` is what the graph's nodes hold: `double`, or a dual number for a graph that differentiates
-/// its own fit. State kept in it starts from `dual::filled<...>(0)`, which is a constant either
-/// way.
+/// its own fit.
 ///
 /// The split is invisible at the call site - `momentum{lr = 0.01, beta = 0.9}` is still what gets
 /// written - and it buys four things over sizing the state at run time: the storage is an array

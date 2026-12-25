@@ -27,7 +27,7 @@ using x_type = dual::number<double, 0>;
 using y_type = dual::number<double, 1>;
 using f_type = dual::number<float, 0>;
 
-constexpr x_type x{3.0};
+constexpr auto x = dual::variable<x_type, 0>(3.0);
 
 // ---------------------------------------------------------------------------------------------
 // A scalar of any arithmetic type is converted to the number's own.
@@ -51,7 +51,7 @@ static_assert(get<1>(scaled).value() == 6.0 && get<1>(scaled).dvalue<1>() == 3.0
 // Comparison is by value, so that a residual can branch on a number.
 // ---------------------------------------------------------------------------------------------
 
-constexpr y_type y{4.0};
+constexpr auto y = dual::variable<y_type, 1>(4.0);
 
 static_assert(x > 0.0 && x >= 3.0 && x < 4 && x <= 3 && x == 3.0 && x != 2, "scalar, right");
 static_assert(0.0 < x && 3.0 <= x && 4 > x && 3 >= x && 3.0 == x && 2 != x, "scalar, left");
@@ -63,7 +63,8 @@ constexpr auto magnitude(const x_type &n) -> x_type {
 }
 
 static_assert(magnitude(x_type{-2.0}).value() == 2.0, "a branch takes the value");
-static_assert(magnitude(x_type{-2.0}).dvalue<0>() == -1.0, "and keeps the derivative");
+static_assert(
+    magnitude(dual::variable<x_type, 0>(-2.0)).dvalue<0>() == -1.0, "and keeps the derivative");
 
 // ---------------------------------------------------------------------------------------------
 // What is rejected, at the operator rather than inside it.

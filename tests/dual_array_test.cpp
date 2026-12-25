@@ -37,7 +37,7 @@ auto chain(double a, double t) -> double {
 int main() {
   auto b = dual::make_array<0>(1.0, 2.0, 3.);
   auto a = std::array{1.0, 2.0, 4.0};
-  auto n = dual::number<double, 3>{2.0};
+  auto n = dual::variable<dual::number<double, 3>, 3>(2.0);
   auto d = cos(sin(log(exp(a / b + a))));
   // Checked but not printed: what this program prints stays fixed across library changes.
   auto e = cos(sin(n)) * 4.0;

@@ -12,7 +12,6 @@
 #include <array>
 #include <cstddef>
 
-#include "uzu/foundation/dual/number.hpp"
 #include "uzu/foundation/dual/operations/multiplies.hpp"
 #include "uzu/foundation/dual/operations/negate.hpp"
 #include "uzu/foundation/dual/operations/plus.hpp"
@@ -67,7 +66,7 @@ class momentum {
    private:
     value_type rate_{};
     value_type decay_{};
-    std::array<T, Width> velocity_ = dual::filled<std::array<T, Width>>(0);
+    std::array<T, Width> velocity_{};
   };
 
   /// @brief Builds the algorithm from `lr` and `beta`, defaulting to 0.1 and 0.9.

@@ -349,17 +349,17 @@ A number's value may itself be a number. `number<number<double, 7>, 0>` carries 
 `d/dx7` of everything, `d/dx0` included - the second derivatives a fit needs to be differentiated
 by its own parameters. `tests/dual_nested_test.cpp` holds it.
 
-Two things follow from the levels being separate:
+What to know when writing with them:
 
-- **A shallower operand is a constant to the outer level.** It is lifted to the deeper one's value
-  type, so `x * t` with `x` an outer number and `t` an inner one gives `d2/dxdt = 1`. The inner
+- **A shallower operand is a constant to the outer level.** It is converted to the deeper one's
+  value type, so `x * t` with `x` an outer number and `t` an inner one gives `d2/dxdt = 1`. The inner
   number may carry fewer indices than the value type; one it would have to drop is an error.
-- **A constant is written `lift<T>(2.0)`, never `T{2.0}`.** A number built from a value alone is a
-  fresh variable, seeded at one along every index. With `T` a plain `double` the two are the same,
-  which is what makes the second easy to write by mistake in generic code. A whole array of one
-  is `filled<std::array<T, 2>>(0)`, never `std::array<T, 2>{}`.
-- **A variable is written `variable<T, 0>(2.0)`.** It varies along index 0 alone, where `T{2.0}`
-  varies along every index `T` carries. An index `T` does not carry is a compile error.
+- **A number depends on nothing until told otherwise.** `T{2.0}` has every derivative at zero, at
+  every level, so generic code writes `T{0}` for a sum's start and means the same with a `double`
+  and with a dual.
+- **What is differentiated by is written `variable<T, 0>(2.0)`.** It varies along index 0 alone; an
+  index `T` does not carry is a compile error. `make_array` makes a whole array of them, one index
+  each.
 
 ### A fit that carries its own derivatives
 

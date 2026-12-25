@@ -60,8 +60,9 @@ class node {
   /// @brief Builds a node from `init` and `sigma`, in either order.
   template <impl::keyword_argument... Args>
   explicit constexpr node(const Args &...args)
-      : estimation_{impl::find<impl::init_tag>(dual::filled<estimation_type>(0), args...)},
-        sigma_{impl::find_all<impl::sigma_tag>(dual::filled<point>(1), args...)} {
+      : estimation_{impl::find<impl::init_tag>(estimation_type{}, args...)},
+        sigma_{impl::find_all<impl::sigma_tag>(
+            impl::broadcast<value_type, Dimension>(std::array{1}), args...)} {
     impl::keyword_set<impl::init_tag, impl::sigma_tag>::check<Args...>();
   }
 

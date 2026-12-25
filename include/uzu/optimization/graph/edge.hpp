@@ -10,7 +10,6 @@
 #include <cstddef>
 #include <tuple>
 
-#include "uzu/foundation/dual/number.hpp"
 #include "uzu/helpers/keywords.hpp"
 
 namespace uzu {
@@ -66,7 +65,8 @@ class edge {
   /// for it to land in.
   template <impl::keyword_argument... Args>
   explicit constexpr edge(const Args &...args)
-      : sigma_{impl::find_all<impl::sigma_tag>(dual::filled<point>(1), args...)},
+      : sigma_{impl::find_all<impl::sigma_tag>(
+            impl::broadcast<value_type, Dimension>(std::array{1}), args...)},
         measurement_{measured(args...)} {
     impl::keyword_set<impl::init_tag, impl::sigma_tag>::check<Args...>();
   }
@@ -132,7 +132,7 @@ class edge {
           "measurement_type with coordinates, or drop the keyword");
       return measurement_type{};
     } else {
-      return impl::find<impl::init_tag>(dual::filled<measurement_type>(0), args...);
+      return impl::find<impl::init_tag>(measurement_type{}, args...);
     }
   }
 

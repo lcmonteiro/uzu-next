@@ -29,7 +29,7 @@ struct sqrt_operation : unary_operation<sqrt_operation> {
   template <class T>
   auto dvalue(const duo<T> &n) const {
     using std::sqrt;
-    return n.d / (lift<T>(2) * sqrt(n.v));
+    return n.d / (T{2} * sqrt(n.v));
   }
 };
 
