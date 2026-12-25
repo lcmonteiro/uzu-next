@@ -9,7 +9,9 @@
 
 #include <array>
 #include <cstddef>
+#include <utility>
 
+#include "uzu/foundation/dual/operations/divides.hpp"
 #include "uzu/foundation/dual/operations/minus.hpp"
 #include "uzu/foundation/dual/operations/multiplies.hpp"
 
@@ -46,20 +48,21 @@ inline constexpr std::size_t order = 4;
 ///
 /// @param x The residual. A dual number here, so the derivative of the whole robustified error
 /// comes out with it.
-/// @param s The sigma for this dimension.
+/// @param s The sigma for this dimension. It may be a number the residual's value nests, and the
+/// constants below are plain for that: a `T{1}` would vary along that number's indices.
 template <class X, class T>
 constexpr auto radial(const X &x, const T &s) {
-  constexpr auto count = static_cast<T>(std::size_t{1} << order);
+  constexpr int count = 1 << order;
 
-  const auto scale = T{1} / (T{2} * count * s * s);
-  const auto base = T{1} - scale * (x * x);
+  const auto scale = 1 / (2 * count * s * s);
+  const auto base = 1 - scale * (x * x);
 
-  auto folded = static_cast<T>(base) <= T{0} ? base * T{0} : base;
+  auto folded = base <= 0 ? base * 0 : base;
   for (std::size_t i = 0; i < order; ++i) {
     folded = folded * folded;
   }
 
-  return T{1} - folded;
+  return 1 - folded;
 }
 
 /// @brief The same radial shape, re-signed for a gradient rather than a residual.
@@ -82,7 +85,7 @@ template <class T>
 constexpr auto signed_radial(const T &g, const T &s) {
   const auto magnitude = radial(g, s);
 
-  return g < T{0} ? -magnitude : magnitude;
+  return g < 0 ? -magnitude : magnitude;
 }
 
 /// @brief `signed_radial` applied component by component: a whole gradient, each component
@@ -93,11 +96,9 @@ constexpr auto signed_radial(const T &g, const T &s) {
 template <class T, std::size_t N>
 constexpr auto signed_radial(const std::array<T, N> &g, const std::array<T, N> &s)
     -> std::array<T, N> {
-  std::array<T, N> out{};
-  for (std::size_t i = 0; i < N; ++i) {
-    out[i] = signed_radial(g[i], s[i]);
-  }
-  return out;
+  return [&]<std::size_t... Is>(std::index_sequence<Is...>) {
+    return std::array<T, N>{signed_radial(g[Is], s[Is])...};
+  }(std::make_index_sequence<N>{});
 }
 
 }  // namespace kernel

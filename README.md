@@ -392,7 +392,7 @@ closes in geometrically near the minimum, where the kernel flattens the
 gradient and both descent rules crawl.
 
 What the caller writes is a *builder*: it carries the hyper-parameters, and the
-graph asks it for an instance at the graph's own width. That is what lets the
+graph asks it for an instance at the graph's own width and scalar. That is what lets the
 per-index state be an array rather than an allocation, and one builder be
 handed to two graphs without them treading on each other. See
 [algorithm.hpp](include/uzu/optimization/algorithm.hpp) for what
@@ -444,6 +444,7 @@ actually built.
 | [graph_descent_test.cpp](tests/graph_descent_test.cpp) | The error never rises across 200 passes, and an exact reflection symmetry survives the fit. |
 | [graph_algorithm_test.cpp](tests/graph_algorithm_test.cpp) | `beta = 0` is plain descent exactly; the velocity accumulates as written; a builder carries no state; momentum converges in fewer passes. |
 | [graph_enable_test.cpp](tests/graph_enable_test.cpp) | A disabled edge leaves the error and gradient exactly as if it were not declared; a disabled node is held while its neighbour moves; both switch back on. |
+| [graph_nested_test.cpp](tests/graph_nested_test.cpp) | A graph over dual numbers: the fit is the plain one to the bit, and carries its own derivatives by a measurement, an edge sigma and a node sigma, checked against finite differences of the whole fit, with `gradient` and with `momentum`. |
 | [graph_contracts_test.cpp](tests/graph_contracts_test.cpp) | The edge contract on its own: an edge over an undeclared key is caught, and an empty edge list passes. The node and edge bases cannot be sliced or used alone. |
 | [graph_concepts_test.cpp](tests/graph_concepts_test.cpp) | `node_like`, `edge_like` and `algorithm_for` accept the library's own types, and classes derived from them, and reject each mistake they exist for: a node without `plus`, a base naming the wrong class, an edge's `error` taking the wrong number of nodes, an algorithm that cannot build or step. |
 | [keyed_layout_test.cpp](tests/keyed_layout_test.cpp) | The generic layout: lookups, offsets, width, and a repeated key caught, with no graph involved. |
@@ -454,7 +455,7 @@ actually built.
 | [trajectory_compile_time_test.cpp](tests/trajectory_compile_time_test.cpp) | A four-pose chain, started from one point, recovered exactly — by the compiler. |
 | [optimization_trajectory_test.cpp](tests/optimization_trajectory_test.cpp) | A noisy 12- and 24-pose trajectory with random initial guesses and loop closures, recovered to within vortex's own accuracy bound. The one test here that runs rather than compiles, and most of the suite's build time. |
 | [dual_pow_test.cpp](tests/dual_pow_test.cpp) | `pow` where the derivative formula multiplies zero by infinity: a zero base, a zero exponent, a negative base under a constant exponent. Run-time, because `std::pow` is. |
-| [dual_nested_test.cpp](tests/dual_nested_test.cpp) | Duals of duals: second and cross derivatives through the arithmetic, at compile time, and through `sin`, `cos`, `exp`, `log`, `sqrt` and `pow`, at run time. Constants lift without a derivative at any level, and a number the nesting would drop an index of is rejected. |
+| [dual_nested_test.cpp](tests/dual_nested_test.cpp) | Duals of duals: second and cross derivatives through the arithmetic, at compile time, and through `sin`, `cos`, `exp`, `log`, `sqrt` and `pow`, at run time. A number made from a value depends on nothing at any level, a `variable` varies along its own index alone, and a number the nesting would drop an index of is rejected. |
 | [dual_test.cpp](tests/dual_test.cpp), [dual_array_test.cpp](tests/dual_array_test.cpp) | The duals themselves, as run-time programs carried over from the vendored snapshot: every value and derivative checked against its formula or a central finite difference, with failures on `stderr` so the printed output stays byte for byte comparable. |
 
 A clean build of the whole suite takes about 47 s on GCC and 59 s on Clang
@@ -477,7 +478,7 @@ sequence across standard libraries, so both compilers print the same numbers.
 | [include/uzu/helpers/](include/uzu/helpers/) | The keyword vocabulary — `init`, `sigma`, `lr`, `beta`, `iterations` — shared by the graph and the algorithms and owned by neither. |
 | [include/uzu/optimization/](include/uzu/optimization/) | The optimizer: under `graph/`, the `node` and `edge` bases and the `graph` that fits them; beside it, the radial kernel and the algorithms. |
 | [tests/](tests/) | The compile-time suite. Every assertion is a `static_assert`, built against a scalar-generic 2D graph fixture. |
-| [examples/](examples/) | A square recovered from its sides, fitted by the compiler — see [below](#optimization-at-compile-time). |
+| [examples/](examples/) | A square recovered from its sides, fitted by the compiler — see [below](#optimization-at-compile-time). A sensor's bias learnt from recorded runs, by differentiating the fit: [learn_bias.cpp](examples/learn_bias.cpp). |
 | [benchmarks/](benchmarks/) | Compile-time and run-time probes over the width of the derivative set. |
 | [docs/](docs/) | [The optimizer in detail](docs/design.md), and the two documents on the vendored duals. |
 

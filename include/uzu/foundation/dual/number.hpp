@@ -13,18 +13,43 @@
 
 namespace dual {
 
-/// @brief @p from as a constant of type @p T: a value nothing carried by @p T depends on, beyond
-/// what @p from already says. Defined below, once `number` is.
-template <class T, class S>
-constexpr auto lift(const S &from) -> T;
+template <class T, std::size_t... Dn>
+struct number;
+
+/// @brief A plain value a number combines with: any arithmetic type but `bool`.
+///
+/// An operation converts it to the number's own scalar type first, so `n * 2` means `n * 2.0` and a
+/// `float` number stays a `float` number. `bool` is left out because `n + true` is a mistake far
+/// more often than it is a 1.
+template <class S>
+concept scalar = std::is_arithmetic_v<S> && !std::is_same_v<S, bool>;
+
+namespace impl {
+/// @brief Whether an @p S converts to a @p T: a scalar does to anything, and a number to one of the
+/// same level that carries all of its indices, or to one that nests such a number.
+template <class S, class T>
+struct is_convertible : std::bool_constant<scalar<S>> {};
+
+template <class S, std::size_t... Ds, class T, std::size_t... Dn>
+struct is_convertible<number<S, Ds...>, number<T, Dn...>>
+    : std::bool_constant<
+          (std::is_same_v<S, T> && (number<T, Dn...>::template carries<Ds> && ...)) ||
+          is_convertible<number<S, Ds...>, T>::value> {};
+}  // namespace impl
+
+/// @brief A type `static_cast<T>` takes, @p T being a plain type or a number of any depth. The
+/// result depends on what the value given depends on, and on nothing else.
+template <class S, class T>
+concept convertible_to = impl::is_convertible<S, T>::value;
 
 /// @brief A value and its derivatives with respect to the variables `Dn...`, one per index.
 ///
 /// `T` may itself be a number, and then every derivative is differentiated in turn:
 /// `number<number<double, 7>, 0>` carries `d/dx0`, and `d/dx7` of both the value and of `d/dx0`.
 /// The two levels are separate, so an index may be used at both without the two being confused.
-/// To get a constant of such a type write `lift<T>(2.0)`, never `T{2.0}`: a number built from a
-/// value alone is a fresh variable, with its derivatives seeded at one.
+///
+/// A number depends on nothing until told otherwise: `T{2.0}` has every derivative at zero, just as
+/// a plain `2.0` would. What is differentiated by is made with #variable.
 template <class T, std::size_t... Dn>
 struct number {
   using value_type = T;
@@ -36,11 +61,12 @@ struct number {
   template <std::size_t D>
   static constexpr bool carries = ((D == Dn) || ...);
 
-  /// @brief A value of zero, every derivative seeded at one.
-  constexpr explicit number() = default;
+  /// @brief Zero, and every derivative zero.
+  constexpr number() = default;
 
-  /// @brief @p value, every derivative seeded at one: a fresh variable for each index.
-  constexpr explicit number(const T &value) : value_{value} {
+  /// @brief @p value, every derivative zero: it depends on none of the indices.
+  template <convertible_to<T> S>
+  constexpr explicit number(const S &value) : value_{static_cast<T>(value)} {
   }
 
   /// @brief @p value, every derivative set to @p dvalue.
@@ -53,8 +79,7 @@ struct number {
   ///
   /// Each of @p other's indices must be one this number carries too, so nothing is ever dropped.
   template <std::size_t... Ds>
-  constexpr number(const number<T, Ds...> &other)
-      : value_{other.value()}, dvalues_{((void)Dn, zero)...} {
+  constexpr number(const number<T, Ds...> &other) : value_{other.value()} {
     (dvalue<Ds>(other.template dvalue<Ds>()), ...);
   }
 
@@ -133,17 +158,13 @@ struct number {
   }
 
  private:
-  /// @brief Seed given to a derivative that is not explicitly set.
-  static constexpr T one = lift<T>(1);
-
-  /// @brief What a number holds until told otherwise, and the derivative of a constant.
-  static constexpr T zero = lift<T>(0);
-
   /// @brief The stored value.
-  T value_ = zero;
+  T value_{};
 
   /// @brief Flat derivative storage, one slot per index in Dn.
-  std::array<T, sizeof...(Dn)> dvalues_{((void)Dn, one)...};
+  ///
+  /// Each is written out: over a nested `T`, GCC 13 rejects a plain `{}` in a constant expression.
+  std::array<T, sizeof...(Dn)> dvalues_{((void)Dn, T{})...};
 };
 
 /// @brief Whether @p T is a `dual::number`.
@@ -169,41 +190,20 @@ struct is_number_like<number<T, Ds...>> : std::true_type {};
 template <class T>
 constexpr bool is_number_like_v = is_number_like<T>::value;
 
-/// @brief A plain value a number combines with: any arithmetic type but `bool`.
+/// @brief The variable @p D of a @p T: it holds @p from, varies along index @p D and no other.
 ///
-/// An operation converts it to the number's own scalar type first, so `n * 2` means `n * 2.0` and a
-/// `float` number stays a `float` number. `bool` is left out because `n + true` is a mistake far
-/// more often than it is a 1.
-template <class S>
-concept scalar = std::is_arithmetic_v<S> && !std::is_same_v<S, bool>;
-
-namespace impl {
-/// @brief Whether an @p S lifts to a @p T: a scalar does to anything, and a number to one of the
-/// same level that carries all of its indices, or to one that nests such a number.
-template <class S, class T>
-struct is_liftable : std::bool_constant<scalar<S>> {};
-
-template <class S, std::size_t... Ds, class T, std::size_t... Dn>
-struct is_liftable<number<S, Ds...>, number<T, Dn...>>
-    : std::bool_constant<
-          (std::is_same_v<S, T> && (number<T, Dn...>::template carries<Ds> && ...)) ||
-          is_liftable<number<S, Ds...>, T>::value> {};
-}  // namespace impl
-
-/// @brief A type whose values `lift<T>` takes.
-template <class S, class T>
-concept liftable_to = impl::is_liftable<S, T>::value;
-
-template <class T, class S>
-constexpr auto lift(const S &from) -> T {
-  if constexpr (!is_number_v<T>) {
-    return static_cast<T>(from);
-  } else if constexpr (liftable_to<S, typename T::value_type>) {
-    using inner = typename T::value_type;
-    return T(lift<inner>(from), lift<inner>(0));
-  } else {
-    return T(from);
-  }
+///     using t = dual::number<double, 0, 1>;
+///     auto noise = dual::variable<t, 0>(0.5);
+///     auto bias = dual::variable<t, 1>(0.0);
+///
+/// Of a nested number, @p D is an index of the outer level, and @p from may be a number the value
+/// nests.
+template <class T, std::size_t D, class S>
+  requires(T::template carries<D>) && convertible_to<S, typename T::value_type>
+constexpr auto variable(const S &from) -> T {
+  auto out = T{from};
+  out.template dvalue<D>(typename T::value_type{1});
+  return out;
 }
 
 /// @brief Numbers compare by value, with each other and with a constant on either side - a scalar,
@@ -217,7 +217,7 @@ constexpr auto operator==(const number<T, D1...> &n1, const number<T, D2...> &n2
   return n1.value() == n2.value();
 }
 
-template <class T, std::size_t... Ds, liftable_to<T> S>
+template <class T, std::size_t... Ds, convertible_to<T> S>
 constexpr auto operator==(const number<T, Ds...> &n, const S &s) -> bool {
   return n.value() == s;
 }
@@ -227,7 +227,7 @@ constexpr auto operator<=>(const number<T, D1...> &n1, const number<T, D2...> &n
   return n1.value() <=> n2.value();
 }
 
-template <class T, std::size_t... Ds, liftable_to<T> S>
+template <class T, std::size_t... Ds, convertible_to<T> S>
 constexpr auto operator<=>(const number<T, Ds...> &n, const S &s) {
   return n.value() <=> s;
 }

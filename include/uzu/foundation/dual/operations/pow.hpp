@@ -65,10 +65,10 @@ struct pow_operation : binary_operation<pow_operation> {
   template <class T>
   static auto base_term(const T &x, const T &y, const T &dx) -> T {
     if (vanishes(y)) {
-      return lift<T>(0);
+      return T{0};
     }
     using std::pow;
-    return y * pow(x, y - lift<T>(1)) * dx;
+    return y * pow(x, y - T{1}) * dx;
   }
 
   /// @brief What the exponent contributes: `x^y * ln(x) * dy`.
@@ -83,7 +83,7 @@ struct pow_operation : binary_operation<pow_operation> {
   template <class T>
   static auto exponent_term(const T &x, const T &y, const T &dy) -> T {
     if (vanishes(dy) || (vanishes(x) && y > 0) || (x == 0 && y > 1)) {
-      return lift<T>(0);
+      return T{0};
     }
     using std::log;
     using std::pow;

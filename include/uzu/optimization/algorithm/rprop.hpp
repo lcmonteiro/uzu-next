@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <type_traits>
 
 #include "uzu/helpers/keywords.hpp"
 
@@ -70,7 +71,12 @@ class rprop {
   static constexpr value_type step_min = 1e-12;
 
   /// @brief Rprop over a graph of known width: a step size and the last sign, per index.
-  template <std::size_t Width>
+  ///
+  /// Only over a plain scalar. The step reads nothing of the gradient but its sign, so it has a
+  /// zero derivative in everything, and a graph of dual numbers would report that no parameter
+  /// matters. Refusing it says so.
+  template <std::size_t Width, class T>
+    requires std::is_arithmetic_v<T>
   class instance {
    public:
     using value_type = double;
@@ -83,7 +89,7 @@ class rprop {
 
     /// @brief The delta for index @p Index, from the sign of its bounded gradient.
     template <std::size_t Index>
-    constexpr auto step(value_type slope) -> value_type {
+    constexpr auto step(const T &slope) -> T {
       static_assert(Index < Width, "index outside the graph this instance was built for");
 
       auto &size = step_[Index];
@@ -96,7 +102,7 @@ class rprop {
         // next pass neither grows nor shrinks again on the strength of the one just undone.
         size = std::max(step_min, size * shrink);
         last = zero;
-        return zero;
+        return static_cast<T>(zero);
       }
 
       if (sign_product > zero) {
@@ -105,7 +111,7 @@ class rprop {
       }
 
       last = sign;
-      return -sign * size;
+      return static_cast<T>(-sign * size);
     }
 
    private:
@@ -124,9 +130,10 @@ class rprop {
   }
 
   /// @brief An instance at rest: every step at its initial size, no sign seen yet.
-  template <std::size_t Width>
-  constexpr auto build() const -> instance<Width> {
-    return instance<Width>{initial_};
+  template <std::size_t Width, class T>
+    requires std::is_arithmetic_v<T>
+  constexpr auto build() const -> instance<Width, T> {
+    return instance<Width, T>{initial_};
   }
 
  private:

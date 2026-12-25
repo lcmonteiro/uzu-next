@@ -45,7 +45,7 @@ struct array {
   constexpr explicit array(const storage_t &s) : storage_{s} {
   }
 
-  /// @brief Constructs array from a std::array of values.
+  /// @brief Constructs array from a std::array of values, every derivative zero.
   template <class U>
   constexpr explicit array(const std::array<U, sizeof...(Ts)> &values) {
     update(values, indices_sequence_for_t<0, Ts...>{});
@@ -145,22 +145,27 @@ struct is_array_like<T, std::void_t<decltype(std::tuple_size<T>::value)>> : std:
 template <class T>
 constexpr bool is_array_like_v = impl::is_array_like<T>::value;
 
-/// @brief Constructs a dual::array from a value and dimension index pack.
+/// @brief One variable per index, each holding @p value.
+///
+/// Like every `make_array` below, what it makes are variables: element `i` varies along the `i`-th
+/// index and no other.
 template <std::size_t... Ds, class T>
 inline constexpr auto make_array(indices<Ds...>, const T &value) {
-  return array{number<T, Ds>(value)...};
+  return array{variable<number<T, Ds>, Ds>(value)...};
 }
 
 /// @brief Constructs a dual::array from a std::array and dimension index pack.
 template <std::size_t... Ds, class T, std::size_t N>
 inline constexpr auto make_array(indices<Ds...>, const std::array<T, N> &values) {
-  return array<number<T, Ds>...>{values};
+  return [&]<std::size_t... Is>(std::index_sequence<Is...>) {
+    return array{variable<number<T, Ds>, Ds>(values[Is])...};
+  }(std::make_index_sequence<N>{});
 }
 
 /// @brief Constructs a dual::array from a value pack and dimension index pack.
 template <std::size_t... Ds, class... Ts>
 inline constexpr auto make_array(indices<Ds...>, const Ts &...values) {
-  return array{number<Ts, Ds>{values}...};
+  return array{variable<number<Ts, Ds>, Ds>(values)...};
 }
 
 /// @brief Constructs a dual::array from a dimension and a std::array.

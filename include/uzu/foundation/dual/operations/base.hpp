@@ -29,12 +29,12 @@ namespace dual {
 ///
 /// A binary rule is symmetric on purpose, so `n - 1.0` and `1.0 - n` both resolve. Two numbers
 /// must share their value type. Anything else a number combines with is a constant to it, and is
-/// lifted to its value type first: a plain `scalar`, always, or a number its value nests.
+/// converted to its value type first: a plain `scalar`, always, or a number its value nests.
 template <class T>
 concept number_operand = is_number_v<T>;
 
 template <class N, class S>
-concept number_and_constant = is_number_v<N> && liftable_to<S, typename N::value_type>;
+concept number_and_constant = is_number_v<N> && convertible_to<S, typename N::value_type>;
 
 template <class T1, class T2>
 concept number_operands = (is_number_v<T1> && is_number_v<T2> &&
@@ -59,6 +59,16 @@ template <class T1, class T2>
 concept broadcast_operands = (is_array_v<T1> && (is_number_v<T2> || scalar<T2>)) ||
                              (is_array_v<T2> && (is_number_v<T1> || scalar<T1>));
 
+/// @brief A result about to have its value and its every derivative written.
+///
+/// What it holds until then is never read. It is ones because GCC turns zeros into a `memset` it
+/// then cannot remove, which made the bezier benchmark a fifth slower.
+template <class N>
+constexpr auto overwritten() -> N {
+  using value_type = typename N::value_type;
+  return N{value_type{}, value_type{1}};
+}
+
 /// @brief One number seen through one index: its value, and its derivative at that index.
 template <class T>
 struct duo {
@@ -78,7 +88,7 @@ struct unary_operation {
   /// @brief Applies the unary operation to a number.
   template <class T, std::size_t... D1>
   constexpr auto operator()(const number<T, D1...> &n1) const {
-    auto result = number<T, D1...>{};
+    auto result = overwritten<number<T, D1...>>();
     update_value(n1.value(), result);
     update_dvalues(indices<D1...>{}, n1, result);
     return result;
@@ -123,23 +133,23 @@ struct binary_operation_indices {
 template <class Derived>
 struct binary_operation {
   /// @brief Applies the binary operation to a number and a constant.
-  /// @tparam T The number's value type, which @p s2 is lifted to.
-  template <class T, std::size_t... D1, liftable_to<T> S>
+  /// @tparam T The number's value type, which @p s2 is converted to.
+  template <class T, std::size_t... D1, convertible_to<T> S>
   constexpr auto operator()(const number<T, D1...> &n1, const S &s2) const {
-    const auto v2 = lift<T>(s2);
-    auto result = number<T, D1...>{};
+    const auto v2 = static_cast<T>(s2);
+    auto result = overwritten<number<T, D1...>>();
     update_value(n1.value(), v2, result);
     update_dvalues(indices<D1...>{}, n1, v2, result);
     return result;
   }
 
   /// @brief Applies the binary operation to a constant and a number.
-  /// @tparam T The number's value type, which @p s1 is lifted to.
+  /// @tparam T The number's value type, which @p s1 is converted to.
   template <class S, class T, std::size_t... D2>
-    requires liftable_to<S, T>
+    requires convertible_to<S, T>
   constexpr auto operator()(const S &s1, const number<T, D2...> &n2) const {
-    const auto v1 = lift<T>(s1);
-    auto result = number<T, D2...>{};
+    const auto v1 = static_cast<T>(s1);
+    auto result = overwritten<number<T, D2...>>();
     update_value(v1, n2.value(), result);
     update_dvalues(indices<D2...>{}, v1, n2, result);
     return result;
@@ -150,7 +160,7 @@ struct binary_operation {
   constexpr auto operator()(const number<T, D1...> &n1, const number<T, D2...> &n2) const {
     using indices = binary_operation_indices<indices<D1...>, indices<D2...>>;
     using result_type = typename indices::result::template type<number, T>;
-    auto result = result_type{};
+    auto result = overwritten<result_type>();
     update_value(n1.value(), n2.value(), result);
     update_dvalues(typename indices::only_1{}, n1, n2.value(), result);
     update_dvalues(typename indices::only_2{}, n1.value(), n2, result);

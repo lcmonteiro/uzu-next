@@ -35,7 +35,9 @@ namespace uzu {
 /// `uzu::edge_like` checks.
 /// @tparam Measurement What the edge is scored against. Named `measurement_type` inside, and
 /// supplies the scalar as its own `value_type` - which is what this class then calls `value_type`
-/// too. An edge with nothing to compare to declares `std::array<double, 0>`.
+/// too. It may be a dual number the nodes' scalar can hold: an edge that depends on none may stay
+/// plain whatever the nodes are. An edge with nothing to compare to declares `std::array<double,
+/// 0>`.
 /// @tparam Dimension How many residuals `error` returns.
 template <class Derived, class Measurement, std::size_t Dimension>
 class edge {
@@ -63,7 +65,8 @@ class edge {
   /// for it to land in.
   template <impl::keyword_argument... Args>
   explicit constexpr edge(const Args &...args)
-      : sigma_{impl::find_all<impl::sigma_tag>(filled(value_type{1}), args...)},
+      : sigma_{impl::find_all<impl::sigma_tag>(
+            impl::broadcast<value_type, Dimension>(std::array{1}), args...)},
         measurement_{measured(args...)} {
     impl::keyword_set<impl::init_tag, impl::sigma_tag>::check<Args...>();
   }
@@ -131,15 +134,6 @@ class edge {
     } else {
       return impl::find<impl::init_tag>(measurement_type{}, args...);
     }
-  }
-
-  /// @brief Sigmas with every entry set to the same value.
-  static constexpr auto filled(value_type value) -> point {
-    point out{};
-    for (std::size_t i = 0; i < dimension; ++i) {
-      out[i] = value;
-    }
-    return out;
   }
 
   // In the order the constructor's member-initializer list writes them, so the two agree and
