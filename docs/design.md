@@ -377,6 +377,20 @@ whole fit, and holds the estimates to be those of the plain fit to the bit.
   zero, so it would report that nothing matters.
 - `lr` and `beta` are plain, so a fit is not yet differentiated by them.
 
+#### Learning a graph's own constants
+
+There is no tuner, because a graph already is one. To learn a bias or a sigma from runs whose
+answer is known, make what is unknown a node, and each run an edge whose `error` fits the inner
+graph and subtracts the known answer. The outer graph hands the edge dual numbers, as it hands any
+other, and the edge builds the inner graph over them. `examples/learn_bias.cpp` is that whole.
+
+If an edge takes several unknowns, each carries its own index, and the inner graph needs one scalar
+with them all: `decltype(get<0>(m) + get<1>(m))` is it. `rprop`, refused inside, is the one to use
+outside, where the graph is over `double`: it needs no rate.
+
+Give the inner graph enough passes to settle. The derivative is of the passes that were run, and
+one taken halfway can be many times larger than the one the fit ends on.
+
 ## What the fit does, per pass
 
 1. **Seed.** Every node's estimate becomes a `dual::array`, one dual index per
