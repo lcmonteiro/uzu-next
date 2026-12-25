@@ -12,6 +12,9 @@
 #include <type_traits>
 #include <utility>
 
+#include "uzu/foundation/dual/number.hpp"
+#include "uzu/foundation/dual/operations/plus.hpp"
+
 namespace uzu {
 namespace impl {
 
@@ -49,7 +52,7 @@ struct keyword {
   }
 
   template <class T>
-    requires std::is_arithmetic_v<T>
+    requires dual::is_number_like_v<T>
   constexpr auto operator=(T value) const {
     return argument<Tag, T, 1>{{value}};
   }
@@ -116,7 +119,10 @@ struct keyword_set {
 /// What lets `sigma = {2.0}` stand for a whole row of alike sigmas. The count is checked here
 /// rather than at the use, so an argument of the wrong width is caught where it is written. The
 /// values are converted, so plain ones depend on nothing where @p T is a dual number.
-template <class T, std::size_t N, class U, std::size_t M>
+///
+/// A dual number is refused where @p T would drop its derivatives: `rprop{lr = x}` with `x` a
+/// dual, or a dual sigma on a node over `double`.
+template <class T, std::size_t N, dual::convertible_to<T> U, std::size_t M>
 constexpr auto broadcast(const std::array<U, M> &given) -> std::array<T, N> {
   static_assert(M == 1 || M == N, "a keyword takes one value per slot, or a single one for all");
 
@@ -179,6 +185,12 @@ template <class Tag, class T, class... Args>
 constexpr auto find_one(T fallback, const Args &...args) {
   return static_cast<T>(find<Tag>(std::array<T, 1>{fallback}, args...)[0]);
 }
+
+/// @brief The scalar that holds every value in @p Args: `double`, or a dual number carrying every
+/// index any of them does. What an algorithm keeps its hyper-parameters in.
+template <class... Args>
+using scalar_of_arguments =
+    decltype((0.0 + ... + std::declval<const typename Args::value_type &>()));
 
 }  // namespace impl
 

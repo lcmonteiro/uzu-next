@@ -104,10 +104,10 @@ static_assert(fit_special()[0] > 0.0 && fit_special()[1] > 0.0, "and the fit mov
 // Algorithms.
 // ---------------------------------------------------------------------------------------------
 
-static_assert(uzu::algorithm_for<uzu::gradient, 4>, "gradient");
-static_assert(uzu::algorithm_for<uzu::momentum, 4>, "momentum");
+static_assert(uzu::algorithm_for<uzu::gradient<>, 4>, "gradient");
+static_assert(uzu::algorithm_for<uzu::momentum<>, 4>, "momentum");
 static_assert(uzu::algorithm_for<uzu::rprop, 4>, "rprop");
-static_assert(uzu::algorithm_for<uzu::momentum, 0>, "at any width, an empty graph's too");
+static_assert(uzu::algorithm_for<uzu::momentum<>, 0>, "at any width, an empty graph's too");
 
 /// @brief Names an instance but cannot build one.
 struct no_build {
@@ -132,8 +132,20 @@ struct no_slope {
 // Over a dual number, the ones whose step depends on the gradient's size and not only its sign.
 using dual_scalar = dual::number<double, 0>;
 
-static_assert(uzu::algorithm_for<uzu::gradient, 4, dual_scalar>, "gradient differentiates");
-static_assert(uzu::algorithm_for<uzu::momentum, 4, dual_scalar>, "and momentum");
+static_assert(uzu::algorithm_for<uzu::gradient<>, 4, dual_scalar>, "gradient differentiates");
+static_assert(uzu::algorithm_for<uzu::momentum<>, 4, dual_scalar>, "and momentum");
+
+// With a rate that is a dual number, only over a scalar that carries its indices.
+static_assert(uzu::algorithm_for<uzu::gradient<dual_scalar>, 4, dual_scalar>, "by its own rate");
+static_assert(uzu::algorithm_for<uzu::momentum<dual_scalar>, 4, dual_scalar>, "and momentum");
+static_assert(!uzu::algorithm_for<uzu::gradient<dual_scalar>, 4>, "not over double");
+static_assert(!uzu::algorithm_for<uzu::momentum<dual::number<double, 7>>, 4, dual_scalar>);
+
+using lr_and_beta = decltype(uzu::momentum{
+    uzu::lr = dual::number<double, 0>{0.1}, uzu::beta = dual::number<double, 1>{0.9}});
+static_assert(std::is_same_v<lr_and_beta, uzu::momentum<dual::number<double, 0, 1>>>, "both kept");
+static_assert(std::is_same_v<decltype(uzu::momentum{uzu::lr = 1}), uzu::momentum<double>>);
+static_assert(std::is_same_v<decltype(uzu::momentum{}), uzu::momentum<double>>);
 static_assert(!uzu::algorithm_for<uzu::rprop, 4, dual_scalar>, "rprop has nothing to say there");
 
 static_assert(!uzu::algorithm_for<no_build, 4>, "an algorithm must build its instance");

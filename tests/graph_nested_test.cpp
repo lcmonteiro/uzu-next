@@ -14,6 +14,7 @@
 
 #include <array>
 #include <cstddef>
+#include <utility>
 
 #include "tests/helpers/compile_time.hpp"
 #include "uzu.h"
@@ -168,6 +169,49 @@ constexpr auto heavy = differentiate(momentum{lr = 0.1, beta = 0.8}, 30);
 static_assert(descent.worst < 1e-7, "gradient: the derivative of the whole fit");
 static_assert(heavy.worst < 1e-7, "momentum: the velocity carries its derivative too");
 static_assert(descent.smallest > 1e-3 && heavy.smallest > 1e-3, "and each unknown does matter");
+
+// ---------------------------------------------------------------------------------------------
+// The fit differentiated by what its algorithm is built with.
+// ---------------------------------------------------------------------------------------------
+
+/// @brief Fits the problem above, whose unknowns are fixed, with the `lr` and `beta` given.
+template <class T, class R, class B>
+constexpr auto solve_with(const R &rate, const B &decay) -> outcome<T> {
+  return solve(unknowns<T>{T{0.3}, T{1.2}, T{0.8}}, momentum{lr = rate, beta = decay}, 20);
+}
+
+constexpr auto by_rates = [] {
+  using scalar = dual::number<double, 0, 1>;
+  using by_lr = dual::number<double, 0>;
+  using by_beta = dual::number<double, 1>;
+
+  const auto fitted =
+      solve_with<scalar>(dual::variable<by_lr, 0>(0.1), dual::variable<by_beta, 1>(0.8));
+  const auto plain = solve_with<double>(0.1, 0.8);
+
+  const double h = 1e-5;
+  const auto lr_up = solve_with<double>(0.1 + h, 0.8);
+  const auto lr_down = solve_with<double>(0.1 - h, 0.8);
+  const auto beta_up = solve_with<double>(0.1, 0.8 + h);
+  const auto beta_down = solve_with<double>(0.1, 0.8 - h);
+
+  auto out = report{.worst = 0.0, .smallest = 1e9};
+  bool same = true;
+  for (std::size_t i = 0; i < fitted.size(); ++i) {
+    const auto lr_apart = fitted[i].dvalue<0>() - (lr_up[i] - lr_down[i]) / (2 * h);
+    const auto beta_apart = fitted[i].dvalue<1>() - (beta_up[i] - beta_down[i]) / (2 * h);
+    for (const auto apart : {uzu::test::magnitude(lr_apart), uzu::test::magnitude(beta_apart)}) {
+      out.worst = apart > out.worst ? apart : out.worst;
+    }
+    same = same && fitted[i].value() == plain[i];
+  }
+  out.smallest = uzu::test::magnitude(fitted[0].dvalue<1>());
+  return std::pair{out, same};
+}();
+
+static_assert(by_rates.second, "the same fit, to the bit");
+static_assert(by_rates.first.worst < 1e-6, "by lr and by beta, each a number of its own index");
+static_assert(by_rates.first.smallest > 1e-3, "and they do matter");
 
 // ---------------------------------------------------------------------------------------------
 // What is left out is a constant.
