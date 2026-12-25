@@ -375,7 +375,11 @@ whole fit, and holds the estimates to be those of the plain fit to the bit.
 - What is written plain - `init`, `sigma`, or either left out - is a constant.
 - `rprop` is refused over dual numbers. It reads only the gradient's sign, whose derivative is
   zero, so it would report that nothing matters.
-- `lr` and `beta` are plain, so a fit is not yet differentiated by them.
+- `lr` and `beta` take dual numbers too, whose indices the graph's scalar must carry. `gradient`
+  and `momentum` deduce what to hold them in, so `momentum{lr = a, beta = b}` keeps the
+  derivatives of both, and `momentum{lr = 0.1}` is over `double` as ever.
+- A dual number given where only its value would fit - `rprop`'s `lr`, the sigma of a `double`
+  node - is a compile error, not a derivative quietly dropped.
 
 #### Learning a graph's own constants
 
@@ -390,6 +394,10 @@ outside, where the graph is over `double`: it needs no rate.
 
 Give the inner graph enough passes to settle. The derivative is of the passes that were run, and
 one taken halfway can be many times larger than the one the fit ends on.
+
+Learning `lr` and `beta` is the exception, since what is asked is where a fixed number of passes
+gets to. `examples/learn_rates.cpp` does it. That has several minima, unlike a bias, so start from
+more than one place and check on problems it did not learn from.
 
 ## What the fit does, per pass
 

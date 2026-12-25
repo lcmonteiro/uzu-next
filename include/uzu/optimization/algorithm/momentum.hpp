@@ -35,9 +35,14 @@ namespace uzu {
 ///
 /// `beta = 0` leaves `v = g` and the rule is exactly plain descent, which is what the tests hold
 /// it to.
+///
+/// @tparam R What `lr` and `beta` are held in, deduced from what they were given: `double`, or a
+/// dual number for a fit differentiated by them. The graph's scalar must then carry its indices
+/// too.
+template <class R = double>
 class momentum {
  public:
-  using value_type = double;
+  using value_type = R;
 
   /// @brief Momentum over a graph of known width and scalar: the velocities included.
   ///
@@ -46,9 +51,10 @@ class momentum {
   /// the builder is written. The velocities are in the graph's scalar: where that is a dual
   /// number, they carry its derivatives from one pass to the next.
   template <std::size_t Width, class T>
+    requires dual::convertible_to<R, T>
   class instance {
    public:
-    constexpr instance(value_type rate, value_type decay) : rate_{rate}, decay_{decay} {
+    constexpr instance(const R &rate, const R &decay) : rate_{rate}, decay_{decay} {
     }
 
     /// @brief The delta for one bounded gradient component.
@@ -60,33 +66,37 @@ class momentum {
 
       v = decay_ * v + slope;
 
-      return -rate_ * v;
+      return static_cast<T>(-rate_ * v);
     }
 
    private:
-    value_type rate_{};
-    value_type decay_{};
+    R rate_{};
+    R decay_{};
     std::array<T, Width> velocity_{};
   };
 
   /// @brief Builds the algorithm from `lr` and `beta`, defaulting to 0.1 and 0.9.
   template <impl::keyword_argument... Args>
   explicit constexpr momentum(const Args &...args)
-      : rate_{impl::find_one<impl::lr_tag>(value_type{0.1}, args...)},
-        decay_{impl::find_one<impl::beta_tag>(value_type{0.9}, args...)} {
+      : rate_{impl::find_one<impl::lr_tag>(R{0.1}, args...)},
+        decay_{impl::find_one<impl::beta_tag>(R{0.9}, args...)} {
     impl::keyword_set<impl::lr_tag, impl::beta_tag>::check<Args...>();
   }
 
   /// @brief The instance a graph of this width runs, with every velocity at rest.
   template <std::size_t Width, class T>
+    requires dual::convertible_to<R, T>
   constexpr auto build() const -> instance<Width, T> {
     return instance<Width, T>{rate_, decay_};
   }
 
  private:
-  value_type rate_{};
-  value_type decay_{};
+  R rate_{};
+  R decay_{};
 };
+
+template <impl::keyword_argument... Args>
+momentum(const Args &...) -> momentum<impl::scalar_of_arguments<Args...>>;
 
 }  // namespace uzu
 
