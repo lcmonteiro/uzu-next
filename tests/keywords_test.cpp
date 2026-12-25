@@ -86,6 +86,22 @@ static_assert(unmeasured.sigma()[0] == 2.0, "a measurement-free edge still takes
 static_assert(unmeasured.sigma()[1] == 3.0, "one per residual");
 
 // ---------------------------------------------------------------------------------------------
+// A keyword's values are converted to the scalar they are for, unless that drops derivatives.
+// ---------------------------------------------------------------------------------------------
+
+template <class T, class U>
+concept broadcasts = requires(const std::array<U, 1> &given) { uzu::impl::broadcast<T, 2>(given); };
+
+using by_one = dual::number<double, 0>;
+using by_two = dual::number<double, 0, 1>;
+
+static_assert(broadcasts<double, int>, "a plain value, to any scalar");
+static_assert(broadcasts<by_one, double>, "or to a dual number, which it then does not vary");
+static_assert(broadcasts<by_two, by_one>, "a dual number, to one that carries its indices");
+static_assert(!broadcasts<double, by_one>, "but not to a plain scalar");
+static_assert(!broadcasts<by_one, by_two>, "nor to a dual number that lacks an index");
+
+// ---------------------------------------------------------------------------------------------
 // Only the keywords a thing takes, each at most once.
 //
 // Passing a stray or repeated keyword is a compile error, which cannot be asserted here for the

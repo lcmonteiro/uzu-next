@@ -119,12 +119,12 @@ struct keyword_set {
 /// What lets `sigma = {2.0}` stand for a whole row of alike sigmas. The count is checked here
 /// rather than at the use, so an argument of the wrong width is caught where it is written. The
 /// values are converted, so plain ones depend on nothing where @p T is a dual number.
-template <class T, std::size_t N, class U, std::size_t M>
+///
+/// A dual number is refused where @p T would drop its derivatives: `rprop{lr = x}` with `x` a
+/// dual, or a dual sigma on a node over `double`.
+template <class T, std::size_t N, dual::convertible_to<T> U, std::size_t M>
 constexpr auto broadcast(const std::array<U, M> &given) -> std::array<T, N> {
   static_assert(M == 1 || M == N, "a keyword takes one value per slot, or a single one for all");
-  static_assert(
-      !dual::is_number_v<U> || dual::convertible_to<U, T>,
-      "a keyword was given a dual number where its derivatives would be dropped");
 
   return [&]<std::size_t... Is>(std::index_sequence<Is...>) {
     return std::array<T, N>{static_cast<T>(given[M == 1 ? 0 : Is])...};
