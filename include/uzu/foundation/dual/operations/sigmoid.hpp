@@ -20,22 +20,24 @@
 #include "uzu/foundation/dual/operations/plus.hpp"
 
 namespace dual {
+/// @brief `sigmoid` for a plain number, in the type `std::exp` gives for it.
+template <scalar T>
+inline auto sigmoid(const T &n) {
+  const decltype(std::exp(n)) x = n;
+  return 1 / (1 + std::exp(-x));
+}
+
 /// @brief Functor for computing the sigmoid and its derivative for dual numbers.
-///
-/// Both keep their `exp` at most one, which cannot overflow.
 struct sigmoid_operation : unary_operation<sigmoid_operation> {
   /// @brief Computes the sigmoid of a value.
   template <class T>
-  auto value(const T &v) const -> T {
-    using std::exp;
-    if (v < 0.0) {
-      const T e = exp(v);
-      return e / (T{1} + e);
-    }
-    return T{1} / (T{1} + exp(-v));
+  auto value(const T &v) const {
+    return sigmoid(v);
   }
 
   /// @brief Computes the derivative of the sigmoid, which is the same on both sides of zero.
+  ///
+  /// `exp` is kept at most one: far below zero it would overflow, and give NaN here.
   template <class T>
   auto dvalue(const duo<T> &n) const -> T {
     using std::exp;
@@ -48,12 +50,6 @@ struct sigmoid_operation : unary_operation<sigmoid_operation> {
 template <number_operand T>
 inline auto sigmoid(const T &n) {
   return std::invoke(sigmoid_operation{}, n);
-}
-
-/// @brief `sigmoid` for a plain number, in the type `std::exp` gives for it.
-template <scalar T>
-inline auto sigmoid(const T &n) {
-  return sigmoid_operation{}.value(static_cast<decltype(std::exp(n))>(n));
 }
 
 /// @brief Functor for element-wise sigmoid transformation on arrays.

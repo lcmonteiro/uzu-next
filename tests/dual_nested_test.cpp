@@ -160,6 +160,12 @@ auto main() -> int {
   const double s = 1.0 / (1.0 + std::exp(-v));
   const double slope = s * (1.0 - s);
   expect(sigmoid(u), s, slope, slope * (1.0 - 2.0 * s), "sigmoid");
+  for (const double far : {-1e4, 1e4}) {
+    const auto n = sigmoid(variable<outer, 0>(variable<inner, 7>(far)));
+    const auto got = parts(n);
+    check.expect(got[0] == (far < 0.0 ? 0.0 : 1.0), "sigmoid far out");
+    check.expect(got[1] == 0.0 && got[2] == 0.0 && got[3] == 0.0, "and flat there, not NaN");
+  }
   expect(pow(u, 3.0), v * v * v, 3.0 * v * v, 6.0 * v, "pow(x, 3)");
   const double ln2 = std::log(2.0);
   expect(
