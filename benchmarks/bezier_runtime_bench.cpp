@@ -1,9 +1,9 @@
-/// @file bench_bezier_runtime.cpp
+/// @file
 /// @brief Runtime cost of the bezier fit, for comparison against the other
 /// library. Kept separate from the compile time benchmark so that one stays
 /// free of <chrono> and its published numbers remain comparable.
 ///
-///   g++ -std=c++17 -O2 -I.. -DPOINTS=16 bench_bezier_runtime.cpp -o bench
+///   g++ -std=c++20 -O2 -Iinclude -DPOINTS=16 benchmarks/bezier_runtime_bench.cpp -o bench
 ///
 /// Reports the best of REPEATS runs of STEPS gradient steps, from a fresh
 /// curve each time.

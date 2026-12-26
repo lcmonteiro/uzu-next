@@ -16,7 +16,7 @@ endif()
 option(UZU_BUILD_TESTS "Build uzu tests" ON)
 option(UZU_BUILD_EXAMPLES "Build uzu examples" ON)
 option(UZU_BUILD_BENCHMARKS "Build uzu benchmarks" OFF)
-option(UZU_WARNINGS_AS_ERRORS "Fail the tests' and benchmarks' build on any warning" OFF)
+option(UZU_WARNINGS_AS_ERRORS "Fail the tests', examples' and benchmarks' build on any warning" OFF)
 option(UZU_SANITIZE "Build the tests with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
 # ---------------------------------------------------------------------------
@@ -30,8 +30,8 @@ add_library(uzu::uzu ALIAS uzu)
 # ---------------------------------------------------------------------------
 # The constant-evaluation budget
 #
-# uzu is built to be usable inside a constant expression, and the test suite takes that literally:
-# every assertion is a static_assert and every fit is evaluated by the compiler. That runs past the
+# uzu is built to be usable inside a constant expression, and most of the test suite takes that
+# literally: it asserts with static_assert, and the compiler evaluates each fit. That runs past the
 # default budget for constant evaluation, which is a diagnostic rather than a hard limit -- so the
 # flag is what makes the suite buildable at all, not a tuning knob.
 #
@@ -55,7 +55,7 @@ function(uzu_constexpr_budget target)
 endfunction()
 
 # ---------------------------------------------------------------------------
-# Warnings, shared by the tests and the benchmarks
+# Warnings, shared by the tests, the examples and the benchmarks
 # ---------------------------------------------------------------------------
 function(uzu_warnings target)
   if(MSVC)
@@ -77,9 +77,9 @@ endfunction()
 # Sanitizers, for the tests
 #
 # Most of the suite is static_asserts, which no sanitizer sees: the compiler has already rejected
-# undefined behaviour in a constant expression. What this covers is the few tests that run - the
-# dual tests and the trajectory fit. -fno-sanitize-recover makes undefined behaviour fail the test
-# rather than print and carry on.
+# undefined behaviour in a constant expression. What this covers is the few tests that run:
+# UZU_RUNTIME_TESTS in tests/CMakeLists.txt. -fno-sanitize-recover makes undefined behaviour fail
+# the test rather than print and carry on.
 # ---------------------------------------------------------------------------
 function(uzu_sanitize target)
   if(UZU_SANITIZE AND NOT MSVC)
@@ -90,7 +90,7 @@ function(uzu_sanitize target)
 endfunction()
 
 # ---------------------------------------------------------------------------
-# Tests and benchmarks
+# Tests, examples and benchmarks
 # ---------------------------------------------------------------------------
 if(UZU_BUILD_TESTS)
   enable_testing()

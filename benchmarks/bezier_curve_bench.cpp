@@ -1,4 +1,4 @@
-/// @file bench_bezier_curve.cpp
+/// @file
 /// @brief Compile time probe for bezier_curve::fit, parametrised by the
 /// number of points being fitted.
 ///
@@ -7,7 +7,7 @@
 /// error expression merges all of them. Sweeping POINTS therefore sweeps the
 /// width of the index-set metaprogramming.
 ///
-///   g++ -std=c++17 -O2 -I.. -DPOINTS=12 -c bench_bezier_curve.cpp
+///   g++ -std=c++20 -O2 -Iinclude -DPOINTS=12 -c benchmarks/bezier_curve_bench.cpp
 
 #include <cstdio>
 

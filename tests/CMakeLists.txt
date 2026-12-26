@@ -1,10 +1,13 @@
-# Every test here is a translation unit of static_asserts, so the build *is* the test run: a
-# failed property is a compile error naming itself, at the line that states it. Each one gets an
-# executable all the same, so that ctest reports the suite by name and a build that was not run
-# cannot be mistaken for a suite that passed.
+# Two kinds of test, one list each; a new test goes in the list that says how it checks.
 #
-# The graph tests need the raised constant-evaluation budget (see uzu_constexpr_budget in the top
-# level CMakeLists.txt); the dual ones are ordinary run-time programs and do not.
+# A compile-time test asserts with static_assert, so the build *is* the test run: a failed property
+# is a compile error naming itself, at the line that states it. It gets an executable all the same,
+# so that ctest reports the suite by name and a build that was not run cannot be mistaken for a
+# suite that passed. It also gets the raised constant-evaluation budget (see uzu_constexpr_budget
+# in the top level CMakeLists.txt).
+#
+# A run-time test needs what a constant expression cannot have, <cmath> above all, and checks when
+# ctest runs it. A test with some of each is listed as run-time.
 
 set(UZU_COMPILE_TIME_TESTS
   graph_derivatives_test.cpp

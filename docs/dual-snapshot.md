@@ -151,16 +151,17 @@ template instantiations.
 | `dual::impl::indices_filter` | 889 |
 
 **About half of all instantiations are libstdc++ tuple plumbing**, not this
-library. `number` stores its derivatives in a `std::tuple<dvalue_type<Dn>...>`,
-so every distinct index set instantiates a fresh tuple, its recursive
+library. `number` stored its derivatives in a `std::tuple<dvalue_type<Dn>...>`
+when this was measured, so every distinct index set instantiated a fresh tuple, its recursive
 `_Tuple_impl` chain, and the constructor-constraint machinery behind it -
 `__and_`, `__or_`, `_TupleConstraints`, `is_constructible`, `is_convertible`,
 `is_assignable`. `std::get<dvalue_type<I>>` adds a `__get_helper` walk per
 derivative read.
 
-The index-set algebra is **not** the bottleneck: `indices_filter` accounts for
-889 instantiations out of 122,307. The cost is in what the index set is used
-to build, not in computing it.
+By count, the index-set algebra is not the bottleneck: `indices_filter` accounts
+for 889 instantiations out of 122,307. Counts are not cost, though:
+[dual-storage.md](dual-storage.md#what-is-left-profiled) times it at 17% of the
+template instantiation time once the tuple is gone.
 
 Two things follow. Replacing the tuple with a flat `std::array<T, N>` indexed
 by position removes the largest block of work outright - that is what this
