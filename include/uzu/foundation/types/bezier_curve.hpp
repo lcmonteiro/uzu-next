@@ -44,12 +44,6 @@ constexpr auto range(std::index_sequence<Is...>) {
   return std::array{(T{Is} / N)...};
 }
 template <class T, size_t... Dn, size_t... Is>
-constexpr auto dratio(const number<T, Dn...> &n, std::index_sequence<Is...>) {
-  constexpr auto lr = sizeof...(Dn);
-  return std::array{T{n.value() / (n.template dvalue<Is>() * lr * lr)}...};
-}
-
-template <class T, size_t... Dn, size_t... Is>
 constexpr auto dvalue(const number<T, Dn...> &n, T lr, std::index_sequence<Is...>) {
   return std::array{(lr * n.template dvalue<Is>())...};
 }
@@ -64,11 +58,6 @@ constexpr auto iota() {
 template <class T, size_t N>
 constexpr auto range() {
   return detail::range<T, N - 1>(std::make_index_sequence<N>{});
-}
-
-template <size_t N, class T, size_t... Dn>
-constexpr auto dratio(const number<T, Dn...> &n) {
-  return detail::dratio(n, std::make_index_sequence<N>{});
 }
 
 template <size_t N, class T, size_t... Dn>
