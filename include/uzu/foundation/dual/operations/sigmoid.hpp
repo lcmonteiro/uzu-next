@@ -13,11 +13,8 @@
 #include <functional>
 
 #include "uzu/foundation/dual/operations/base.hpp"
-#include "uzu/foundation/dual/operations/divides.hpp"
-#include "uzu/foundation/dual/operations/exp.hpp"
+#include "uzu/foundation/dual/operations/minus.hpp"
 #include "uzu/foundation/dual/operations/multiplies.hpp"
-#include "uzu/foundation/dual/operations/negate.hpp"
-#include "uzu/foundation/dual/operations/plus.hpp"
 
 namespace dual {
 /// @brief `sigmoid` for a plain number, in the type `std::exp` gives for it.
@@ -35,14 +32,12 @@ struct sigmoid_operation : unary_operation<sigmoid_operation> {
     return sigmoid(v);
   }
 
-  /// @brief Computes the derivative of the sigmoid, which is the same on both sides of zero.
+  /// @brief The derivative of the sigmoid, `f (1 - f)`.
   ///
-  /// `exp` is kept at most one: far below zero it would overflow, and give NaN here.
+  /// It is zero from about 37 on, where @p f has rounded to one.
   template <class T>
-  auto dvalue(const duo<T> &n) const -> T {
-    using std::exp;
-    const T e = n.v < 0.0 ? exp(n.v) : exp(-n.v);
-    return e / ((T{1} + e) * (T{1} + e)) * n.d;
+  auto derivative(const T &, const T &f) const {
+    return f * (T{1} - f);
   }
 };
 

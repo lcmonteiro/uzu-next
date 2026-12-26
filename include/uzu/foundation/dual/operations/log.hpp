@@ -12,6 +12,7 @@
 
 #include "uzu/foundation/dual/operations/base.hpp"
 #include "uzu/foundation/dual/operations/divides.hpp"
+#include "uzu/foundation/dual/operations/multiplies.hpp"
 
 namespace dual {
 /// @brief Functor for computing the natural logarithm and its derivative for
@@ -24,17 +25,16 @@ struct log_operation : unary_operation<log_operation> {
     return log(v);
   }
 
-  /// @brief The derivative of the logarithm, `n.d / n.v`.
+  /// @brief The derivative of the logarithm, `1 / v`.
   ///
-  /// NaN for a negative value, where the logarithm has no real derivative; an infinity at zero,
-  /// which is the limit there.
+  /// NaN, as the logarithm itself is, for a negative value: there is no real derivative there. An
+  /// infinity at zero, which is the limit there.
   template <class T>
-  auto dvalue(const duo<T> &n) const {
-    using std::log;
-    if (n.v < 0) {
-      return log(n.v);  // NaN, at every level
+  auto derivative(const T &v, const T &f) const -> T {
+    if (v < 0) {
+      return f;
     }
-    return n.d / n.v;
+    return T{1} / v;
   }
 };
 

@@ -28,11 +28,10 @@ struct exp_operation : unary_operation<exp_operation> {
     return exp(v);
   }
 
-  /// @brief Computes the derivative of the exponential function.
+  /// @brief The derivative of the exponential is the exponential.
   template <class T>
-  auto dvalue(const duo<T> &n) const {
-    using std::exp;
-    return exp(n.v) * n.d;
+  auto derivative(const T &, const T &f) const {
+    return f;
   }
 };
 

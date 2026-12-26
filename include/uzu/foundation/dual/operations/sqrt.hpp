@@ -25,11 +25,10 @@ struct sqrt_operation : unary_operation<sqrt_operation> {
     return sqrt(v);
   }
 
-  /// @brief Computes the derivative of the square root operation.
+  /// @brief The derivative of the square root, `1 / (2 sqrt(v))`.
   template <class T>
-  auto dvalue(const duo<T> &n) const {
-    using std::sqrt;
-    return n.d / (T{2} * sqrt(n.v));
+  auto derivative(const T &, const T &f) const {
+    return T{1} / (T{2} * f);
   }
 };
 
