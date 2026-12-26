@@ -15,6 +15,7 @@ include/
   uzu.h                                 the lot, in one include
   uzu/helpers/
     keywords.hpp                        init, sigma, lr, beta, iterations
+    bounded.hpp                         a value kept between two limits, smoothly
   uzu/optimization/
     graph.hpp                           everything under graph/, in one include
     graph/
@@ -398,6 +399,21 @@ one taken halfway can be many times larger than the one the fit ends on.
 Learning `lr` and `beta` is the exception, since what is asked is where a fixed number of passes
 gets to. `examples/learn_rates.cpp` does it. That has several minima, unlike a bias, so start from
 more than one place and check on problems it did not learn from.
+
+A sigma has to stay positive, and often further in than that. Read it through
+`uzu::bounded{low, high}`, a sigmoid: the node holds a free number `x`, starting at
+`range.inverse(value)`, and the edge uses `range(x)`. The limit is then part of what is
+differentiated, where a clamp in `plus` is something the gradient never sees. What was learnt is
+`range(x)`, not `x`. A value that ends at a limit was chosen by the limit, not learnt.
+
+Replaying a whole recording, each step starting where the last one ended, asks more of the inner
+fit. If a sigma is small for its `lr`, the fit amplifies any difference from step to step, and its
+derivatives grow without bound: correct, and no use as a direction. Print the largest one over a
+recording before tuning. If it grows with the length, raise the lower limit or lower the `lr`.
+
+Nor is one start enough there. In `examples/lane_tuning.cpp` a camera is sometimes wrong, the best
+sigma is the one that just rejects it, and a slightly larger one is worse than a much larger one:
+most starts end elsewhere. Start from several, keep the best, and judge it on unseen recordings.
 
 ## What the fit does, per pass
 

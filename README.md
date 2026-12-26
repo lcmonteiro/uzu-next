@@ -475,10 +475,10 @@ sequence across standard libraries, so both compilers print the same numbers.
 | [include/uzu/foundation/dual/](include/uzu/foundation/dual/) | Dual-number types (`number`, `array`) and the math operations over them, for forward-mode automatic differentiation. |
 | [include/uzu/foundation/types/](include/uzu/foundation/types/) | Supporting problem types built on the duals (the Bézier curve the benchmarks fit). |
 | [include/uzu/foundation/meta/](include/uzu/foundation/meta/) | Generic compile-time machinery: the keyed index layout the graph lays its nodes out with. |
-| [include/uzu/helpers/](include/uzu/helpers/) | The keyword vocabulary — `init`, `sigma`, `lr`, `beta`, `iterations` — shared by the graph and the algorithms and owned by neither. |
+| [include/uzu/helpers/](include/uzu/helpers/) | The keyword vocabulary — `init`, `sigma`, `lr`, `beta`, `iterations` — shared by the graph and the algorithms and owned by neither. Also `bounded{low, high}`, which keeps an unknown between two limits with a smooth derivative. |
 | [include/uzu/optimization/](include/uzu/optimization/) | The optimizer: under `graph/`, the `node` and `edge` bases and the `graph` that fits them; beside it, the radial kernel and the algorithms. |
 | [tests/](tests/) | The compile-time suite. Every assertion is a `static_assert`, built against a scalar-generic 2D graph fixture. |
-| [examples/](examples/) | A square recovered from its sides, fitted by the compiler — see [below](#optimization-at-compile-time). A sensor's bias and sigma learnt from recorded runs, by a graph whose edges fit a graph: [learn_bias.cpp](examples/learn_bias.cpp). The `lr` and `beta` that get a fit closest in a fixed number of passes, learnt the same way: [learn_rates.cpp](examples/learn_rates.cpp). |
+| [examples/](examples/) | A square recovered from its sides, fitted by the compiler — see [below](#optimization-at-compile-time). A sensor's bias and sigma learnt from recorded runs, by a graph whose edges fit a graph: [learn_bias.cpp](examples/learn_bias.cpp). The `lr` and `beta` that get a fit closest in a fixed number of passes, learnt the same way: [learn_rates.cpp](examples/learn_rates.cpp). How far to trust a camera that is sometimes wrong, learnt over whole drives from several starts: [lane_tuning.cpp](examples/lane_tuning.cpp). |
 | [benchmarks/](benchmarks/) | Compile-time and run-time probes over the width of the derivative set. |
 | [docs/](docs/) | [The optimizer in detail](docs/design.md), and the two documents on the vendored duals. |
 
