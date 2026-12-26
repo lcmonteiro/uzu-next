@@ -4,7 +4,8 @@ Why [`include/uzu/foundation/dual/`](../include/uzu/foundation/dual) is not
 quite the `library-dual` snapshot it started as, and what each departure
 measured.
 
-The vendored `library-dual` snapshot with two changes. It is built as
+The vendored `library-dual` snapshot with two changes that were measured; the
+smaller fixes are listed in [dual-snapshot.md](dual-snapshot.md). It is built as
 **C++20**, which the snapshot it came from was not.
 
 **Flat derivative storage.** `number` stores its derivatives in a
@@ -30,10 +31,10 @@ it needs from roughly 45M operations to 55M, both still well inside the 100M
 its build line asks for. Run time and every number produced are unchanged, at
 `-O2` the layer disappears entirely, and the headers still compile standalone.
 
-`operations/exp.hpp` is the exception, and stays one. It bottoms out in
-`std::exp`, and none of `<cmath>` can run at compile time before C++26, so an
-expression that reaches for `exp` is a run-time expression. Nothing in the
-library needs it to be otherwise: the optimizer's kernel is built from
+The functions built on `<cmath>` - `exp`, `log`, `pow`, `sin`, `cos` and `sqrt` -
+are the exception, and stay one. None of `<cmath>` can run at compile time before
+C++26, so an expression that reaches for one of them is a run-time expression. Nothing in the
+graph needs it to be otherwise: the optimizer's kernel is built from
 multiplications rather than from `exp` precisely so that a whole fit can be
 evaluated by the compiler.
 

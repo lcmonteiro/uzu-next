@@ -16,6 +16,7 @@ include/
   uzu/helpers/
     keywords.hpp                        init, sigma, lr, beta, iterations
     bounded.hpp                         a value kept between two limits, smoothly
+    tuple.hpp, ranges.hpp               standard-library pieces, cheaper to compile
   uzu/optimization/
     graph.hpp                           everything under graph/, in one include
     graph/
@@ -29,6 +30,7 @@ include/
     algorithm/
       gradient.hpp                      plain descent
       momentum.hpp                      the heavy ball
+      rprop.hpp                         a step size per index, from the gradient's sign
   uzu/foundation/
     meta/keyed_layout.hpp               keyed blocks laid end to end in one index space
     dual/                               the dual numbers
@@ -46,7 +48,7 @@ algorithm, only the template parameter it was handed. They share the keyword
 vocabulary, which is neither one's, and that is why it sits in
 `uzu/helpers/` rather than in either.
 
-The tests take about ten seconds to build, because **they run at compile
+The tests take about ten seconds to build, because **most run at compile
 time** - see below - which is why the compiler needs a raised budget for
 constant evaluation. `CMakeLists.txt` asks for it per compiler:
 `-fconstexpr-ops-limit=100000000` on GCC, `-fconstexpr-steps=100000000` on
@@ -419,8 +421,8 @@ most starts end elsewhere. Start from several, keep the best, and judge it on un
 
 1. **Seed.** Every node's estimate becomes a `dual::array`, one dual index per
    dimension.
-2. **Score.** Each edge's `error` is called with the estimates of the nodes its
-   it links, and returns one residual per error dimension.
+2. **Score.** Each edge's `error` is called with the estimates of the nodes it
+   links, and returns one residual per error dimension.
 3. **Robustify.** Each residual goes through `1 - (1 - z/N)^N`, with
    `z = e^2 / 2s^2` and that dimension's sigma. Near zero this is `z`, so a
    small residual is penalised exactly as least squares would penalise it. It
@@ -501,8 +503,8 @@ hand-rolled the fold. A three-node chain already pays that back.
 
 ## What is checked
 
-Every check is a `static_assert`, so the fits below are run by the compiler and
-this file passing its tests *is* this file compiling. Each scenario is a
+Nearly every graph test checks with `static_assert`, so its fits are run by the
+compiler and the test passing *is* the test compiling. Each scenario is a
 `constexpr` function returning what it measured, each result is a `constexpr`
 variable, and each property is asserted against it by name - so a failure names
 the property at the line that states it, rather than printing at run time.
@@ -595,8 +597,8 @@ fit *looking* wrong. One file per property group, each built against
 - **A noisy trajectory is recovered**, at 12 and 24 poses with random initial
   guesses up to 90 units out, 15% multiplicative measurement noise, and four
   loop closures per pose. This is vortex's `optimization_trajectory_test`
-  asked of a gradient-descent fit, and it is the one test here that runs
-  rather than compiles - see its own comments for the measured accuracy, and
+  asked of a gradient-descent fit, and it is the one test in this list that
+  runs rather than compiles - see its own comments for the measured accuracy, and
   for the two sigmas and the step size the problem has to supply that vortex's
   Levenberg-Marquardt works out for itself.
 

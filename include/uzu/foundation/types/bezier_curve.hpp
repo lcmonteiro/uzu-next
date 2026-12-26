@@ -1,12 +1,26 @@
 /// ===============================================================================================
 /// @file
 ///
-/// @brief A 5th-order Bezier curve fitted by gradient descent, used as the wide-index
-/// benchmark: `fit` seeds one dual index per control point plus one per fitted point, so the
-/// derivative set is `12 + POINTS` wide and the error expression merges all of it.
+/// @brief Bezier curves in the plane, of degree 3, 4 or 5, all with the same API.
+///
+///     auto curve = dual::bezier_curve<double, 3>{xs, ys};  // 4 control points
+///     curve.get_x(0.5);                                    // the curve at a parameter in [0, 1]
+///     curve.closest(1.0, 2.0);                             // the parameter nearest to a point
+///     curve.fit(px, py, 200, 0.1);                         // moves the curve onto points
+///
+/// It is also the wide-index benchmark, at degree 5: `fit` seeds one dual index per control point
+/// plus one per fitted point, so the derivative set is `12 + POINTS` wide and the error expression
+/// merges all of it.
 /// ===============================================================================================
 #ifndef UZU_FOUNDATION_TYPES_BEZIER_CURVE_HPP
 #define UZU_FOUNDATION_TYPES_BEZIER_CURVE_HPP
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <tuple>
+#include <utility>
 
 #include "uzu/foundation/dual/functional/concat.hpp"
 #include "uzu/foundation/dual/functional/summation.hpp"
@@ -30,12 +44,6 @@ constexpr auto range(std::index_sequence<Is...>) {
   return std::array{(T{Is} / N)...};
 }
 template <class T, size_t... Dn, size_t... Is>
-constexpr auto dratio(const number<T, Dn...> &n, std::index_sequence<Is...>) {
-  constexpr auto lr = sizeof...(Dn);
-  return std::array{T{n.value() / (n.template dvalue<Is>() * lr * lr)}...};
-}
-
-template <class T, size_t... Dn, size_t... Is>
 constexpr auto dvalue(const number<T, Dn...> &n, T lr, std::index_sequence<Is...>) {
   return std::array{(lr * n.template dvalue<Is>())...};
 }
@@ -43,18 +51,13 @@ constexpr auto dvalue(const number<T, Dn...> &n, T lr, std::index_sequence<Is...
 }  // namespace detail
 
 template <class T, size_t N>
-constexpr auto iota() {
+consteval auto iota() {
   return detail::iota<T>(std::make_index_sequence<N>{});
 }
 
 template <class T, size_t N>
-constexpr auto range() {
+consteval auto range() {
   return detail::range<T, N - 1>(std::make_index_sequence<N>{});
-}
-
-template <size_t N, class T, size_t... Dn>
-constexpr auto dratio(const number<T, Dn...> &n) {
-  return detail::dratio(n, std::make_index_sequence<N>{});
 }
 
 template <size_t N, class T, size_t... Dn>
@@ -64,129 +67,154 @@ constexpr auto dvalue(const number<T, Dn...> &n, T lr) {
 
 template <class T>
 constexpr auto sigmoid(const T &n) {
+  using std::exp;
   return 1.0 / (1.0 + exp(-1.0 * n));
 }
 
-// 5th-order Bézier curve
 namespace detail {
+/// @brief How many ways there are to choose @p k of @p n.
+consteval auto binomial(std::size_t n, std::size_t k) -> double {
+  double out = 1.0;
+  for (std::size_t i = 0; i < k; ++i) {
+    out = out * static_cast<double>(n - i) / static_cast<double>(i + 1);
+  }
+  return out;
+}
+
+/// @brief `x^N`, for @p N of one or more.
+///
+/// Every term computes the powers it needs, and the compiler shares them between the terms: an
+/// array of them, filled once, makes GCC generate a slower fit.
+template <std::size_t N, class Number>
+constexpr auto power(const Number &x) -> Number {
+  if constexpr (N == 1) {
+    return x;
+  } else {
+    return power<N - 1>(x) * x;
+  }
+}
+
+/// @brief One term of the curve: `binomial(Degree, I) * u^(Degree - I) * t^I * c_I`, where @p u
+/// is `1 - t`.
+template <std::size_t Degree, std::size_t I, class Number, class Vector>
+constexpr auto curve_line_term(const Number &u, const Number &t, const Vector &c) {
+  if constexpr (I == 0) {
+    return power<Degree>(u) * get<0>(c);
+  } else if constexpr (I == Degree) {
+    return power<Degree>(t) * get<Degree>(c);
+  } else {
+    return binomial(Degree, I) * power<Degree - I>(u) * power<I>(t) * get<I>(c);
+  }
+}
+
+/// @brief The curve whose control points are @p c, one more of them than its degree, at @p t.
 template <class Number, class Vector>
 constexpr auto curve_line_value(const Number &t, const Vector &c) {
-  const auto u0 = 1.0 - t;
-  const auto u1 = u0 * u0;
-  const auto u2 = u1 * u0;
-  const auto u3 = u2 * u0;
-  const auto u4 = u3 * u0;
-  const auto t0 = t;
-  const auto t1 = t0 * t0;
-  const auto t2 = t1 * t0;
-  const auto t3 = t2 * t0;
-  const auto t4 = t3 * t0;
-  const auto v0 = u4 * get<0>(c);
-  const auto v1 = +5.0 * u3 * t0 * get<1>(c);
-  const auto v2 = 10.0 * u2 * t1 * get<2>(c);
-  const auto v3 = 10.0 * u1 * t2 * get<3>(c);
-  const auto v4 = +5.0 * u0 * t3 * get<4>(c);
-  const auto v5 = t4 * get<5>(c);
-  return v0 + v1 + v2 + v3 + v4 + v5;
+  constexpr auto degree = std::tuple_size_v<Vector> - 1;
+  const auto u = Number{1.0 - t};
+  return [&]<std::size_t... Is>(std::index_sequence<Is...>) {
+    return (... + curve_line_term<degree, Is>(u, t, c));
+  }(std::make_index_sequence<degree + 1>{});
 }
 
-template <class Number, class Vector>
-constexpr auto curve_line_first_derivative(const Number &t, const Vector &c) {
-  const auto u0 = 1.0 - t;
-  const auto u1 = u0 * u0;
-  const auto u2 = u1 * u0;
-  const auto u3 = u2 * u0;
-  const auto t0 = t;
-  const auto t1 = t0 * t0;
-  const auto t2 = t1 * t0;
-  const auto t3 = t2 * t0;
-  const auto d0 = +5.0 * u3 * (get<1>(c) - get<0>(c));
-  const auto d1 = 20.0 * u2 * t0 * (get<2>(c) - get<1>(c));
-  const auto d2 = 30.0 * u1 * t1 * (get<3>(c) - get<2>(c));
-  const auto d3 = 20.0 * t2 * u0 * (get<4>(c) - get<3>(c));
-  const auto d4 = +5.0 * t3 * (get<5>(c) - get<4>(c));
-  return d0 + d1 + d2 + d3 + d4;
-}
-
-template <class Number, class Vector>
-constexpr auto curve_line_second_derivative(const Number &t, const Vector &c) {
-  const auto u0 = 1.0 - t;
-  const auto u1 = u0 * u0;
-  const auto u2 = u1 * u0;
-  const auto t0 = t;
-  const auto t1 = t0 * t0;
-  const auto t2 = t1 * t0;
-
-  const auto d0 = 20.0 * u2 * (get<2>(c) - 2.0 * get<1>(c) + get<0>(c));
-  const auto d1 = 60.0 * u1 * t0 * (get<3>(c) - 2.0 * get<2>(c) + get<1>(c));
-  const auto d2 = 60.0 * u0 * t1 * (get<4>(c) - 2.0 * get<3>(c) + get<2>(c));
-  const auto d3 = 20.0 * t2 * (get<5>(c) - 2.0 * get<4>(c) + get<3>(c));
-  return d0 + d1 + d2 + d3;
-}
-
-template <class Number, class VectorX, class VectorY>
-constexpr auto curve_line_closest(
-    const Number &x, const Number &y, const VectorX &cx, const VectorY &cy,
-    const size_t iter = 10) {
-  auto t = Number{0.5};
-  for (size_t i = 0; i < iter; ++i) {
-    const auto p_x = detail::curve_line_value(t, cx);
-    const auto p_y = detail::curve_line_value(t, cy);
-    const auto v_x = detail::curve_line_first_derivative(t, cx);
-    const auto v_y = detail::curve_line_first_derivative(t, cy);
-    const auto a_x = detail::curve_line_second_derivative(t, cx);
-    const auto a_y = detail::curve_line_second_derivative(t, cy);
-    const auto r_x = p_x - x;
-    const auto r_y = p_y - y;
-
-    const auto f = r_x * v_x + r_y * v_y;
-    const auto df = v_x * v_x + v_y * v_y + r_x * a_x + r_y * a_y;
-
-    if (std::abs(f) < std::numeric_limits<Number>::epsilon()) {
-      break;
-    }
-    if (std::abs(df) < std::numeric_limits<Number>::epsilon()) {
-      break;
-    }
-    t -= f / df;
-    t = std::clamp(t, 0.0, 1.0);
-  }
-  return t;
+/// @brief The control points of a curve's derivative, which is a curve of one degree less.
+template <class T, std::size_t N>
+constexpr auto curve_line_derivative(const std::array<T, N> &c) {
+  return [&]<std::size_t... Is>(std::index_sequence<Is...>) {
+    return std::array{(static_cast<T>(N - 1) * (c[Is + 1] - c[Is]))...};
+  }(std::make_index_sequence<N - 1>{});
 }
 }  // namespace detail
 
-template <class T>
+/// @brief A Bezier curve in the plane.
+/// @tparam Degree 3, 4 or 5. A curve has one control point more than its degree.
+template <class T, std::size_t Degree = 5>
+  requires(Degree >= 3 && Degree <= 5)
 class bezier_curve {
-  static constexpr auto DIM = 6;
-
  public:
-  using array = std::array<T, DIM>;
+  /// @brief One coordinate of every control point.
+  using array = std::array<T, Degree + 1>;
 
   bezier_curve() = default;
-  bezier_curve(const array &cx, const array &cy) : cx_{cx}, cy_{cy} {
+  constexpr bezier_curve(const array &cx, const array &cy) : cx_{cx}, cy_{cy} {
   }
 
+  /// @brief The curve at @p t, from 0 at the first control point to 1 at the last.
   template <class U>
-  auto get_x(const U &t) const {
+  constexpr auto get_x(const U &t) const {
     return detail::curve_line_value(t, cx_);
   }
   template <class U>
-  auto get_y(const U &t) const {
+  constexpr auto get_y(const U &t) const {
     return detail::curve_line_value(t, cy_);
   }
 
-  template <size_t N>
-  auto fit(const std::array<T, N> &x, const std::array<T, N> &y, const size_t steps, const T rate);
+  /// @brief The parameter, in [0, 1], where the curve comes closest to `(x, y)`.
+  constexpr auto closest(const T &x, const T &y) const -> T;
+
+  /// @brief Moves the control points so that the curve passes near the points `(xs, ys)`, by
+  /// @p steps of gradient descent at @p rate.
+  /// @return Where along the curve each point ended up, before the sigmoid that keeps it in range:
+  /// `sigmoid(ts[i])` is the parameter of point `i`.
+  template <std::size_t N>
+  auto fit(
+      const std::array<T, N> &xs, const std::array<T, N> &ys, const std::size_t steps,
+      const T rate);
 
  private:
-  array cx_{iota<T, DIM>()};
-  array cy_{iota<T, DIM>()};
+  array cx_{iota<T, Degree + 1>()};
+  array cy_{iota<T, Degree + 1>()};
 };
 
-template <class T>
-template <size_t N>
-auto bezier_curve<T>::fit(
-    const std::array<T, N> &xs, const std::array<T, N> &ys, const size_t steps, const T rate) {
+/// The distance can have several minima along the curve, so it is sampled first, and Newton's
+/// method then refines the best sample for as long as that brings the curve closer.
+template <class T, std::size_t Degree>
+  requires(Degree >= 3 && Degree <= 5)
+constexpr auto bezier_curve<T, Degree>::closest(const T &x, const T &y) const -> T {
+  constexpr std::size_t samples = 16 * Degree;
+  constexpr std::size_t refinements = 10;
+
+  const auto distance = [&](const T &t) {
+    const T dx = get_x(t) - x;
+    const T dy = get_y(t) - y;
+    return dx * dx + dy * dy;
+  };
+
+  auto t = T{0};
+  for (std::size_t i = 1; i <= samples; ++i) {
+    const T next = static_cast<T>(i) / static_cast<T>(samples);
+    t = distance(next) < distance(t) ? next : t;
+  }
+
+  const auto vx = detail::curve_line_derivative(cx_);
+  const auto vy = detail::curve_line_derivative(cy_);
+  const auto ax = detail::curve_line_derivative(vx);
+  const auto ay = detail::curve_line_derivative(vy);
+  for (std::size_t i = 0; i < refinements; ++i) {
+    const T dx = detail::curve_line_value(t, vx);
+    const T dy = detail::curve_line_value(t, vy);
+    const T rx = get_x(t) - x;
+    const T ry = get_y(t) - y;
+    const T slope = rx * dx + ry * dy;
+    const T curvature = dx * dx + dy * dy + rx * detail::curve_line_value(t, ax) +
+                        ry * detail::curve_line_value(t, ay);
+    if (!(curvature > 0)) {
+      break;
+    }
+    const T next = std::clamp(t - slope / curvature, T{0}, T{1});
+    if (distance(next) > distance(t)) {
+      break;
+    }
+    t = next;
+  }
+  return t;
+}
+
+template <class T, std::size_t Degree>
+  requires(Degree >= 3 && Degree <= 5)
+template <std::size_t N>
+auto bezier_curve<T, Degree>::fit(
+    const std::array<T, N> &xs, const std::array<T, N> &ys, const std::size_t steps, const T rate) {
   auto cx = make_array<0>(this->cx_);
   auto cy = make_array<cx.size()>(this->cy_);
   auto ts = make_array<cx.size() + cy.size()>(range<T, N>());
@@ -211,8 +239,6 @@ auto bezier_curve<T>::fit(
 
   return ts.to_array();
 }
-
-// template<class Model, class Error]>
 
 }  // namespace dual
 

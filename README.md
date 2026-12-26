@@ -174,7 +174,7 @@ Any fit can be moved to compile time; these are the rules it has to follow.
 5. **Check the answer with `static_assert`.** A wrong answer is then a build
    that does not finish, at the line that states the property.
 
-Everything else carries over: both algorithms and
+Everything else carries over: every algorithm and
 [switching nodes and edges off](#enabling-and-disabling-nodes-and-edges) work
 inside a constant expression - the tests exercise each of them there. Drop
 `constexpr` from the variable and the same function runs when the program
@@ -188,8 +188,8 @@ does.
   `constexpr` throughout, so a whole fit - graph, derivatives, every
   iteration - can run at compile time, its answer a compile-time constant,
   and the optimizer [nowhere in the resulting binary](#the-compiled-program-contains-no-optimizer).
-  The test suite takes the same idea literally: every assertion is a
-  `static_assert`, so [the tests are the compilation](#testing).
+  Most of the test suite takes the same idea literally: it asserts with
+  `static_assert`, so [those tests are the compilation](#testing).
 - **Write the residual once.** A derived edge implements a single templated
   `error(...)`. Evaluated with `double` it is the residual; evaluated with a
   dual number it carries its own exact partial derivatives.
@@ -429,13 +429,15 @@ around it keep reading it as a constant. Everything starts enabled.
 ctest --test-dir build --output-on-failure
 ```
 
-**Every assertion in `tests/` is a `static_assert`**, so each fit is evaluated
-by the compiler and the suite passing *is* the suite compiling. A failed
+**Most of `tests/` asserts with `static_assert`**, so each fit there is evaluated
+by the compiler and the test passing *is* the test compiling. A failed
 property names itself at the line that states it, before anything runs. That
 costs compile time and a raised evaluation budget; it buys a test that cannot
 be built and then not run, and cannot pass on one machine and fail on another.
-The executables `ctest` runs exist to confirm each translation unit was
-actually built.
+Their executables exist only to confirm each translation unit was actually
+built. The few that need what a constant expression cannot have, `<cmath>` above
+all, check when `ctest` runs them; [tests/CMakeLists.txt](tests/CMakeLists.txt)
+lists each kind.
 
 | Test | What it holds |
 | --- | --- |
@@ -447,13 +449,18 @@ actually built.
 | [graph_nested_test.cpp](tests/graph_nested_test.cpp) | A graph over dual numbers: the fit is the plain one to the bit, and carries its own derivatives by a measurement, an edge sigma and a node sigma, checked against finite differences of the whole fit, with `gradient` and with `momentum`, and by `lr` and `beta` themselves. A graph whose edges fit a graph gets the right gradient too. |
 | [graph_contracts_test.cpp](tests/graph_contracts_test.cpp) | The edge contract on its own: an edge over an undeclared key is caught, and an empty edge list passes. The node and edge bases cannot be sliced or used alone. |
 | [graph_concepts_test.cpp](tests/graph_concepts_test.cpp) | `node_like`, `edge_like` and `algorithm_for` accept the library's own types, and classes derived from them, and reject each mistake they exist for: a node without `plus`, a base naming the wrong class, an edge's `error` taking the wrong number of nodes, an algorithm that cannot build or step. |
+| [graph_many_edges_test.cpp](tests/graph_many_edges_test.cpp) | A graph of 300 edges, more than Clang takes in one fold expression, compiles and fits. |
 | [keyed_layout_test.cpp](tests/keyed_layout_test.cpp) | The generic layout: lookups, offsets, width, and a repeated key caught, with no graph involved. |
+| [tuple_test.cpp](tests/tuple_test.cpp) | `uzu::tuple`: what it holds, how it is read, and that it stays flat at any length. |
+| [ranges_test.cpp](tests/ranges_test.cpp) | `uzu::accumulate`, `uzu::any_of` and `uzu::all_of`: their results, their order, and where they stop. |
+| [bounded_test.cpp](tests/bounded_test.cpp) | `uzu::bounded` stays between its limits, with the right derivatives at one level and at two, and a graph finds a target through it. Run-time, because `std::exp` is. |
+| [bezier_curve_test.cpp](tests/bezier_curve_test.cpp) | A Bézier curve of degree 3, 4 and 5, the same checks on each: its value and derivative, the closest point against a fine scan, and a fit onto points. Run-time, because `fit` uses `exp`. |
 | [dual_derivatives_test.cpp](tests/dual_derivatives_test.cpp) | `dual::zero` widens a sum to every index; `dual::derivatives` reads a full range or a slice back out. |
 | [dual_functional_test.cpp](tests/dual_functional_test.cpp) | `dual::product` multiplies a function over one container, and is the dot product of two of the same size, over plain and dual containers; `dual::transform` carries derivatives through. |
 | [dual_operators_test.cpp](tests/dual_operators_test.cpp) | A number with a scalar of any arithmetic type, converted to the number's own; two numbers of different scalar types, or a `bool`, or two arrays of different lengths, rejected at the operator. Comparisons take the same operands and go by value. |
 | [keywords_test.cpp](tests/keywords_test.cpp) | Sigma broadcasting, keyword order independence, and that a stray or repeated keyword is rejected. |
 | [trajectory_compile_time_test.cpp](tests/trajectory_compile_time_test.cpp) | A four-pose chain, started from one point, recovered exactly — by the compiler. |
-| [optimization_trajectory_test.cpp](tests/optimization_trajectory_test.cpp) | A noisy 12- and 24-pose trajectory with random initial guesses and loop closures, recovered to within vortex's own accuracy bound. The one test here that runs rather than compiles, and most of the suite's build time. |
+| [optimization_trajectory_test.cpp](tests/optimization_trajectory_test.cpp) | A noisy 12- and 24-pose trajectory with random initial guesses and loop closures, recovered to within vortex's own accuracy bound. It runs rather than compiles, and is most of the suite's build time. |
 | [dual_pow_test.cpp](tests/dual_pow_test.cpp) | `pow` where the derivative formula multiplies zero by infinity: a zero base, a zero exponent, a negative base under a constant exponent. Run-time, because `std::pow` is. |
 | [dual_nested_test.cpp](tests/dual_nested_test.cpp) | Duals of duals: second and cross derivatives through the arithmetic, at compile time, and through `sin`, `cos`, `exp`, `log`, `sqrt` and `pow`, at run time. A number made from a value depends on nothing at any level, a `variable` varies along its own index alone, and a number the nesting would drop an index of is rejected. |
 | [dual_test.cpp](tests/dual_test.cpp), [dual_array_test.cpp](tests/dual_array_test.cpp) | The duals themselves, as run-time programs carried over from the vendored snapshot: every value and derivative checked against its formula or a central finite difference, with failures on `stderr` so the printed output stays byte for byte comparable. |
@@ -473,11 +480,11 @@ sequence across standard libraries, so both compilers print the same numbers.
 | Path | Responsibility |
 | --- | --- |
 | [include/uzu/foundation/dual/](include/uzu/foundation/dual/) | Dual-number types (`number`, `array`) and the math operations over them, for forward-mode automatic differentiation. |
-| [include/uzu/foundation/types/](include/uzu/foundation/types/) | Supporting problem types built on the duals (the Bézier curve the benchmarks fit). |
+| [include/uzu/foundation/types/](include/uzu/foundation/types/) | Supporting problem types built on the duals (a Bézier curve of degree 3, 4 or 5, which the benchmarks fit). |
 | [include/uzu/foundation/meta/](include/uzu/foundation/meta/) | Generic compile-time machinery: the keyed index layout the graph lays its nodes out with. |
 | [include/uzu/helpers/](include/uzu/helpers/) | The keyword vocabulary — `init`, `sigma`, `lr`, `beta`, `iterations` — shared by the graph and the algorithms and owned by neither. Also `bounded{low, high}`, which keeps an unknown between two limits with a smooth derivative. |
 | [include/uzu/optimization/](include/uzu/optimization/) | The optimizer: under `graph/`, the `node` and `edge` bases and the `graph` that fits them; beside it, the radial kernel and the algorithms. |
-| [tests/](tests/) | The compile-time suite. Every assertion is a `static_assert`, built against a scalar-generic 2D graph fixture. |
+| [tests/](tests/) | The test suite, most of it evaluated by the compiler — see [above](#testing). |
 | [examples/](examples/) | A square recovered from its sides, fitted by the compiler — see [below](#optimization-at-compile-time). A sensor's bias and sigma learnt from recorded runs, by a graph whose edges fit a graph: [learn_bias.cpp](examples/learn_bias.cpp). The `lr` and `beta` that get a fit closest in a fixed number of passes, learnt the same way: [learn_rates.cpp](examples/learn_rates.cpp). How far to trust a camera that is sometimes wrong, learnt over whole drives from several starts: [lane_tuning.cpp](examples/lane_tuning.cpp). |
 | [benchmarks/](benchmarks/) | Compile-time and run-time probes over the width of the derivative set. |
 | [docs/](docs/) | [The optimizer in detail](docs/design.md), and the two documents on the vendored duals. |
