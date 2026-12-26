@@ -33,6 +33,7 @@ set(UZU_RUNTIME_TESTS
   dual_array_test.cpp
   dual_pow_test.cpp
   dual_nested_test.cpp
+  bezier_curve_test.cpp
   bounded_test.cpp
   optimization_trajectory_test.cpp)
 

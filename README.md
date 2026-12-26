@@ -454,6 +454,7 @@ lists each kind.
 | [tuple_test.cpp](tests/tuple_test.cpp) | `uzu::tuple`: what it holds, how it is read, and that it stays flat at any length. |
 | [ranges_test.cpp](tests/ranges_test.cpp) | `uzu::accumulate`, `uzu::any_of` and `uzu::all_of`: their results, their order, and where they stop. |
 | [bounded_test.cpp](tests/bounded_test.cpp) | `uzu::bounded` stays between its limits, with the right derivatives at one level and at two, and a graph finds a target through it. Run-time, because `std::exp` is. |
+| [bezier_curve_test.cpp](tests/bezier_curve_test.cpp) | A Bézier curve of degree 3, 4 and 5, the same checks on each: its value and derivative, the closest point against a fine scan, and a fit onto points. Run-time, because `fit` uses `exp`. |
 | [dual_derivatives_test.cpp](tests/dual_derivatives_test.cpp) | `dual::zero` widens a sum to every index; `dual::derivatives` reads a full range or a slice back out. |
 | [dual_functional_test.cpp](tests/dual_functional_test.cpp) | `dual::product` multiplies a function over one container, and is the dot product of two of the same size, over plain and dual containers; `dual::transform` carries derivatives through. |
 | [dual_operators_test.cpp](tests/dual_operators_test.cpp) | A number with a scalar of any arithmetic type, converted to the number's own; two numbers of different scalar types, or a `bool`, or two arrays of different lengths, rejected at the operator. Comparisons take the same operands and go by value. |
@@ -479,7 +480,7 @@ sequence across standard libraries, so both compilers print the same numbers.
 | Path | Responsibility |
 | --- | --- |
 | [include/uzu/foundation/dual/](include/uzu/foundation/dual/) | Dual-number types (`number`, `array`) and the math operations over them, for forward-mode automatic differentiation. |
-| [include/uzu/foundation/types/](include/uzu/foundation/types/) | Supporting problem types built on the duals (the Bézier curve the benchmarks fit). |
+| [include/uzu/foundation/types/](include/uzu/foundation/types/) | Supporting problem types built on the duals (a Bézier curve of degree 3, 4 or 5, which the benchmarks fit). |
 | [include/uzu/foundation/meta/](include/uzu/foundation/meta/) | Generic compile-time machinery: the keyed index layout the graph lays its nodes out with. |
 | [include/uzu/helpers/](include/uzu/helpers/) | The keyword vocabulary — `init`, `sigma`, `lr`, `beta`, `iterations` — shared by the graph and the algorithms and owned by neither. Also `bounded{low, high}`, which keeps an unknown between two limits with a smooth derivative. |
 | [include/uzu/optimization/](include/uzu/optimization/) | The optimizer: under `graph/`, the `node` and `edge` bases and the `graph` that fits them; beside it, the radial kernel and the algorithms. |
