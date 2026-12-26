@@ -51,12 +51,12 @@ constexpr auto dvalue(const number<T, Dn...> &n, T lr, std::index_sequence<Is...
 }  // namespace detail
 
 template <class T, size_t N>
-constexpr auto iota() {
+consteval auto iota() {
   return detail::iota<T>(std::make_index_sequence<N>{});
 }
 
 template <class T, size_t N>
-constexpr auto range() {
+consteval auto range() {
   return detail::range<T, N - 1>(std::make_index_sequence<N>{});
 }
 
@@ -73,7 +73,7 @@ constexpr auto sigmoid(const T &n) {
 
 namespace detail {
 /// @brief How many ways there are to choose @p k of @p n.
-constexpr auto binomial(std::size_t n, std::size_t k) -> double {
+consteval auto binomial(std::size_t n, std::size_t k) -> double {
   double out = 1.0;
   for (std::size_t i = 0; i < k; ++i) {
     out = out * static_cast<double>(n - i) / static_cast<double>(i + 1);
