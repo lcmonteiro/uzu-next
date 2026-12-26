@@ -61,7 +61,7 @@ struct sample {
 constexpr std::size_t steps = 40;
 using recording = std::array<sample, steps>;
 
-/// @brief A weaving drive. About one step in four the camera is on a line 1.0 to one side, for
+/// @brief A weaving drive. About one step in five the camera is on a line 1.0 to one side, for
 /// four steps at a time.
 auto simulate(unsigned seed) -> recording {
   std::mt19937 random(seed);
