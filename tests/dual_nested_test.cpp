@@ -157,6 +157,9 @@ auto main() -> int {
   expect(exp(u), std::exp(v), std::exp(v), std::exp(v), "exp");
   expect(log(u), std::log(v), 1.0 / v, -1.0 / (v * v), "log");
   expect(sqrt(u), std::sqrt(v), 0.5 / std::sqrt(v), -0.25 / (v * std::sqrt(v)), "sqrt");
+  const double s = 1.0 / (1.0 + std::exp(-v));
+  const double slope = s * (1.0 - s);
+  expect(sigmoid(u), s, slope, slope * (1.0 - 2.0 * s), "sigmoid");
   expect(pow(u, 3.0), v * v * v, 3.0 * v * v, 6.0 * v, "pow(x, 3)");
   const double ln2 = std::log(2.0);
   expect(

@@ -4,8 +4,8 @@
 /// @brief Defines exponential operations for dual numbers, including derivative
 /// computations and element-wise array transforms.
 ///
-/// This is the one operation that cannot run in a constant expression: it bottoms out in
-/// `std::exp`, and none of `<cmath>` is `constexpr` before C++26. An expression that reaches for
+/// Like every operation built on `<cmath>`, it cannot run in a constant expression: it bottoms out
+/// in `std::exp`, and none of `<cmath>` is `constexpr` before C++26. An expression that reaches for
 /// it is a run-time expression, whatever the functions around it are marked.
 /// ===============================================================================================
 #ifndef UZU_FOUNDATION_DUAL_OPERATIONS_EXP_HPP

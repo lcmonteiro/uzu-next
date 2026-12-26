@@ -31,8 +31,8 @@ it needs from roughly 45M operations to 55M, both still well inside the 100M
 its build line asks for. Run time and every number produced are unchanged, at
 `-O2` the layer disappears entirely, and the headers still compile standalone.
 
-The functions built on `<cmath>` - `exp`, `log`, `pow`, `sin`, `cos` and `sqrt` -
-are the exception, and stay one. None of `<cmath>` can run at compile time before
+The functions built on `<cmath>` - `exp`, `log`, `pow`, `sin`, `cos`, `sqrt` and
+`sigmoid` - are the exception, and stay one. None of `<cmath>` can run at compile time before
 C++26, so an expression that reaches for one of them is a run-time expression. Nothing in the
 graph needs it to be otherwise: the optimizer's kernel is built from
 multiplications rather than from `exp` precisely so that a whole fit can be

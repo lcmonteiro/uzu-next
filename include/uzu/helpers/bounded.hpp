@@ -35,13 +35,7 @@ struct bounded {
   template <class T>
     requires dual::is_number_like_v<T>
   auto operator()(const T &x) const {
-    using std::exp;
-    // Either form is the sigmoid; each keeps its `exp` at most 1, which cannot overflow.
-    if (x < 0.0) {
-      const auto e = exp(x);
-      return low + (high - low) * (e / (1.0 + e));
-    }
-    return low + (high - low) * (1.0 / (1.0 + exp(-x)));
+    return low + (high - low) * dual::sigmoid(x);
   }
 
   /// @brief The free number that stands for @p value, which must be strictly between the limits.

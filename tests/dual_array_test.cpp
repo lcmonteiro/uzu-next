@@ -21,6 +21,7 @@
 #include "uzu/foundation/dual/operations/multiplies.hpp"
 #include "uzu/foundation/dual/operations/plus.hpp"
 #include "uzu/foundation/dual/operations/pow.hpp"
+#include "uzu/foundation/dual/operations/sigmoid.hpp"
 #include "uzu/foundation/dual/operations/sin.hpp"
 #include "uzu/foundation/dual/operations/sqrt.hpp"
 #include "uzu/foundation/dual/print.hpp"
@@ -61,6 +62,14 @@ int main() {
   check.expect_close(get<1>(roots).dvalue<1>(), 0.5 / std::sqrt(2.0), "d pow(b, 0.5)");
   check.expect_close(get<2>(square_roots).value(), std::sqrt(3.0), "sqrt(b)");
   check.expect_close(get<2>(square_roots).dvalue<2>(), 0.5 / std::sqrt(3.0), "d sqrt(b)");
+
+  // sigmoid(b), and the overload for a plain number.
+  const auto sigmoids = sigmoid(b);
+  const double s = 1.0 / (1.0 + std::exp(-2.0));
+  check.expect_close(get<1>(sigmoids).value(), s, "sigmoid(b)");
+  check.expect_close(get<1>(sigmoids).dvalue<1>(), s * (1.0 - s), "d sigmoid(b)");
+  check.expect_close(dual::sigmoid(2.0), s, "sigmoid of a double");
+  check.expect_close(dual::sigmoid(2), s, "and of an int, as a double");
 
   // d: element i depends on b_i alone, so each carries one derivative, at its own index.
   const auto at_0 = [&](const std::array<double, 1> &t) { return chain(a[0], t[0]); };

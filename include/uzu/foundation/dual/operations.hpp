@@ -3,8 +3,8 @@
 ///
 /// @brief uzu.foundation.dual.operations umbrella header
 ///
-/// Every operation defined over a dual number. Each one is usable in a constant expression except
-/// `exp`, which bottoms out in `std::exp`; see that header for why it stays the exception.
+/// Every operation defined over a dual number. The arithmetic is usable in a constant expression.
+/// What is built on `<cmath>` is not, since none of that is `constexpr` before C++26.
 /// ===============================================================================================
 #ifndef UZU_FOUNDATION_DUAL_OPERATIONS_HPP
 #define UZU_FOUNDATION_DUAL_OPERATIONS_HPP
@@ -18,6 +18,7 @@
 #include "uzu/foundation/dual/operations/negate.hpp"      // IWYU pragma: export
 #include "uzu/foundation/dual/operations/plus.hpp"        // IWYU pragma: export
 #include "uzu/foundation/dual/operations/pow.hpp"         // IWYU pragma: export
+#include "uzu/foundation/dual/operations/sigmoid.hpp"     // IWYU pragma: export
 #include "uzu/foundation/dual/operations/sin.hpp"         // IWYU pragma: export
 #include "uzu/foundation/dual/operations/sqrt.hpp"        // IWYU pragma: export
 

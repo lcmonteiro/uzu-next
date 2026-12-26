@@ -17,7 +17,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <tuple>
 #include <utility>
@@ -26,11 +25,11 @@
 #include "uzu/foundation/dual/functional/summation.hpp"
 #include "uzu/foundation/dual/functional/zip.hpp"
 #include "uzu/foundation/dual/operations/divides.hpp"
-#include "uzu/foundation/dual/operations/exp.hpp"
 #include "uzu/foundation/dual/operations/minus.hpp"
 #include "uzu/foundation/dual/operations/multiplies.hpp"
 #include "uzu/foundation/dual/operations/plus.hpp"
 #include "uzu/foundation/dual/operations/pow.hpp"
+#include "uzu/foundation/dual/operations/sigmoid.hpp"
 #include "uzu/foundation/dual/print.hpp"
 
 namespace dual {
@@ -63,12 +62,6 @@ consteval auto range() {
 template <size_t N, class T, size_t... Dn>
 constexpr auto dvalue(const number<T, Dn...> &n, T lr) {
   return detail::dvalue(n, lr, std::make_index_sequence<N>{});
-}
-
-template <class T>
-constexpr auto sigmoid(const T &n) {
-  using std::exp;
-  return 1.0 / (1.0 + exp(-1.0 * n));
 }
 
 namespace detail {
