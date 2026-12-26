@@ -120,11 +120,9 @@ constexpr auto curve_line_value(const Number &t, const Vector &c) {
 /// @brief The control points of a curve's derivative, which is a curve of one degree less.
 template <class T, std::size_t N>
 constexpr auto curve_line_derivative(const std::array<T, N> &c) {
-  std::array<T, N - 1> out{};
-  for (std::size_t i = 0; i + 1 < N; ++i) {
-    out[i] = static_cast<T>(N - 1) * (c[i + 1] - c[i]);
-  }
-  return out;
+  return [&]<std::size_t... Is>(std::index_sequence<Is...>) {
+    return std::array{(static_cast<T>(N - 1) * (c[Is + 1] - c[Is]))...};
+  }(std::make_index_sequence<N - 1>{});
 }
 }  // namespace detail
 
