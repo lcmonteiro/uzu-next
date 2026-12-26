@@ -89,70 +89,6 @@ constexpr auto curve_line_value(const Number &t, const Vector &c) {
   const auto v5 = t4 * get<5>(c);
   return v0 + v1 + v2 + v3 + v4 + v5;
 }
-
-template <class Number, class Vector>
-constexpr auto curve_line_first_derivative(const Number &t, const Vector &c) {
-  const auto u0 = 1.0 - t;
-  const auto u1 = u0 * u0;
-  const auto u2 = u1 * u0;
-  const auto u3 = u2 * u0;
-  const auto t0 = t;
-  const auto t1 = t0 * t0;
-  const auto t2 = t1 * t0;
-  const auto t3 = t2 * t0;
-  const auto d0 = +5.0 * u3 * (get<1>(c) - get<0>(c));
-  const auto d1 = 20.0 * u2 * t0 * (get<2>(c) - get<1>(c));
-  const auto d2 = 30.0 * u1 * t1 * (get<3>(c) - get<2>(c));
-  const auto d3 = 20.0 * t2 * u0 * (get<4>(c) - get<3>(c));
-  const auto d4 = +5.0 * t3 * (get<5>(c) - get<4>(c));
-  return d0 + d1 + d2 + d3 + d4;
-}
-
-template <class Number, class Vector>
-constexpr auto curve_line_second_derivative(const Number &t, const Vector &c) {
-  const auto u0 = 1.0 - t;
-  const auto u1 = u0 * u0;
-  const auto u2 = u1 * u0;
-  const auto t0 = t;
-  const auto t1 = t0 * t0;
-  const auto t2 = t1 * t0;
-
-  const auto d0 = 20.0 * u2 * (get<2>(c) - 2.0 * get<1>(c) + get<0>(c));
-  const auto d1 = 60.0 * u1 * t0 * (get<3>(c) - 2.0 * get<2>(c) + get<1>(c));
-  const auto d2 = 60.0 * u0 * t1 * (get<4>(c) - 2.0 * get<3>(c) + get<2>(c));
-  const auto d3 = 20.0 * t2 * (get<5>(c) - 2.0 * get<4>(c) + get<3>(c));
-  return d0 + d1 + d2 + d3;
-}
-
-template <class Number, class VectorX, class VectorY>
-constexpr auto curve_line_closest(
-    const Number &x, const Number &y, const VectorX &cx, const VectorY &cy,
-    const size_t iter = 10) {
-  auto t = Number{0.5};
-  for (size_t i = 0; i < iter; ++i) {
-    const auto p_x = detail::curve_line_value(t, cx);
-    const auto p_y = detail::curve_line_value(t, cy);
-    const auto v_x = detail::curve_line_first_derivative(t, cx);
-    const auto v_y = detail::curve_line_first_derivative(t, cy);
-    const auto a_x = detail::curve_line_second_derivative(t, cx);
-    const auto a_y = detail::curve_line_second_derivative(t, cy);
-    const auto r_x = p_x - x;
-    const auto r_y = p_y - y;
-
-    const auto f = r_x * v_x + r_y * v_y;
-    const auto df = v_x * v_x + v_y * v_y + r_x * a_x + r_y * a_y;
-
-    if (std::abs(f) < std::numeric_limits<Number>::epsilon()) {
-      break;
-    }
-    if (std::abs(df) < std::numeric_limits<Number>::epsilon()) {
-      break;
-    }
-    t -= f / df;
-    t = std::clamp(t, 0.0, 1.0);
-  }
-  return t;
-}
 }  // namespace detail
 
 template <class T>
@@ -211,8 +147,6 @@ auto bezier_curve<T>::fit(
 
   return ts.to_array();
 }
-
-// template<class Model, class Error]>
 
 }  // namespace dual
 

@@ -8,6 +8,7 @@
 #define UZU_FOUNDATION_DUAL_FUNCTIONAL_SUMMATION_HPP
 
 #include "uzu/foundation/dual/array.hpp"
+#include "uzu/foundation/dual/functional/apply.hpp"
 
 namespace dual {
 
