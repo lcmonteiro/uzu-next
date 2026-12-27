@@ -18,7 +18,9 @@
 #include <cmath>
 
 #include "uzu/foundation/dual/number.hpp"
-#include "uzu/foundation/dual/operations.hpp"
+#include "uzu/foundation/dual/operations/multiplies.hpp"
+#include "uzu/foundation/dual/operations/plus.hpp"
+#include "uzu/foundation/dual/operations/sigmoid.hpp"
 
 namespace uzu {
 
