@@ -24,6 +24,7 @@ namespace dual {
 ///     unary_operation             number_operand
 ///     unary_operation_cached      number_operand
 ///     binary_operation            number_operands
+///     binary_operation_cached     number_operands
 ///     transform_unary_operation   array_operand
 ///     transform_binary_operation  array_operands
 ///     broadcast_operation         broadcast_operands
@@ -234,6 +235,83 @@ struct binary_operation {
       n.template dvalue<D>(self()->dvalue(make_duo<D>(n1), n2));
     } else {
       n.template dvalue<D>(self()->dvalue(make_duo<D>(n1), make_duo<D>(n2)));
+    }
+  }
+
+ private:
+  /// @brief Updates all derivative values for a pack of indices.
+  template <std::size_t... Dn, class N1, class N2, class N>
+  constexpr void update_dvalues(const indices<Dn...>, const N1 &n1, const N2 &n2, N &n) const {
+    (update_dvalue<Dn>(n1, n2, n), ...);
+  }
+};
+
+/// @brief Base class for binary operations on numbers whose derivative reuses their value.
+///
+/// As `binary_operation`, except that `dvalue` also takes the result's value, already computed:
+/// the derivative of `x^y` along `y` is `x^y * ln(x)`, and `x^y` need not be computed again.
+template <class Derived>
+struct binary_operation_cached {
+  /// @brief Applies the binary operation to a number and a constant.
+  /// @tparam T The number's value type, which @p s2 is converted to.
+  template <class T, std::size_t... D1, convertible_to<T> S>
+  constexpr auto operator()(const number<T, D1...> &n1, const S &s2) const {
+    const auto v2 = static_cast<T>(s2);
+    auto result = overwritten<number<T, D1...>>();
+    update_value(n1.value(), v2, result);
+    update_dvalues(indices<D1...>{}, n1, v2, result);
+    return result;
+  }
+
+  /// @brief Applies the binary operation to a constant and a number.
+  /// @tparam T The number's value type, which @p s1 is converted to.
+  template <class S, class T, std::size_t... D2>
+    requires convertible_to<S, T>
+  constexpr auto operator()(const S &s1, const number<T, D2...> &n2) const {
+    const auto v1 = static_cast<T>(s1);
+    auto result = overwritten<number<T, D2...>>();
+    update_value(v1, n2.value(), result);
+    update_dvalues(indices<D2...>{}, v1, n2, result);
+    return result;
+  }
+
+  /// @brief Applies the binary operation to two numbers.
+  template <class T, std::size_t... D1, std::size_t... D2>
+  constexpr auto operator()(const number<T, D1...> &n1, const number<T, D2...> &n2) const {
+    using indices = binary_operation_indices<indices<D1...>, indices<D2...>>;
+    using result_type = typename indices::result::template type<number, T>;
+    auto result = overwritten<result_type>();
+    update_value(n1.value(), n2.value(), result);
+    update_dvalues(typename indices::only_1{}, n1, n2.value(), result);
+    update_dvalues(typename indices::only_2{}, n1.value(), n2, result);
+    update_dvalues(typename indices::common{}, n1, n2, result);
+    return result;
+  }
+
+ protected:
+  /// @brief Retrieves the derived class instance.
+  constexpr auto self() const {
+    return static_cast<const Derived *>(this);
+  }
+
+  /// @brief Updates the value of the result.
+  template <class T, class N>
+  constexpr void update_value(const T &v1, const T &v2, N &n) const {
+    n.value(self()->value(v1, v2));
+  }
+
+  /// @brief Updates the derivative value for a specific index, from the result's value, which is
+  /// already there. An operand that is constant along it arrives as a bare value, which may itself
+  /// be a number.
+  template <std::size_t D, class N1, class N2, class N>
+  constexpr void update_dvalue(const N1 &n1, const N2 &n2, N &n) const {
+    using constant = typename N::value_type;
+    if constexpr (std::is_same_v<N1, constant>) {
+      n.template dvalue<D>(self()->dvalue(n1, make_duo<D>(n2), n.value()));
+    } else if constexpr (std::is_same_v<N2, constant>) {
+      n.template dvalue<D>(self()->dvalue(make_duo<D>(n1), n2, n.value()));
+    } else {
+      n.template dvalue<D>(self()->dvalue(make_duo<D>(n1), make_duo<D>(n2), n.value()));
     }
   }
 
