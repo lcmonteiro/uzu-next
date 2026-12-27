@@ -25,6 +25,7 @@
 #include <cstddef>
 #include <utility>
 
+#include "tests/fixtures/trajectory_graph.hpp"
 #include "tests/helpers/compile_time.hpp"
 #include "uzu.h"
 
@@ -37,46 +38,16 @@ using uzu::link;
 using uzu::lr;
 using uzu::nodes;
 using uzu::sigma;
+using uzu::test::between;
 using uzu::test::magnitude;
+using uzu::test::pose;
+using uzu::test::prior;
 
 namespace {
 
 constexpr auto kPoses = std::size_t{4};
 constexpr auto kSpacing = 4.0;
 constexpr auto kHeight = 3.0;
-
-/// @brief A pose in the plane, free to move in both dimensions.
-struct pose : uzu::node<pose, std::array<double, 2>, 2> {
-  using base = uzu::node<pose, std::array<double, 2>, 2>;
-  using base::base;
-
-  template <class Delta>
-  constexpr auto plus(const Delta &delta) const -> estimation_type {
-    return {estimation()[0] + delta[0], estimation()[1] + delta[1]};
-  }
-};
-
-/// @brief An absolute prior: where one pose was measured to be.
-struct prior : uzu::edge<prior, std::array<double, 2>, 2> {
-  using base = uzu::edge<prior, std::array<double, 2>, 2>;
-  using base::base;
-
-  template <class B>
-  constexpr auto error(const B &b) const {
-    return b - measurement();
-  }
-};
-
-/// @brief A relative constraint: the measured offset from one pose to the next.
-struct between : uzu::edge<between, std::array<double, 2>, 2> {
-  using base = uzu::edge<between, std::array<double, 2>, 2>;
-  using base::base;
-
-  template <class A, class B>
-  constexpr auto error(const A &a, const B &b) const {
-    return (b - a) - measurement();
-  }
-};
 
 /// @brief The reference pose at @p index: a zig-zag, so that the y constraints are not all alike.
 constexpr auto reference(std::size_t index) -> std::array<double, 2> {

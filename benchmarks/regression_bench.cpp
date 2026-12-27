@@ -1,7 +1,7 @@
-/// @file bench_regression.cpp
+/// @file
 /// @brief A dense problem, for contrast with the bezier fit.
 ///
-///   g++ -std=c++17 -O2 -I.. -DCOEFFS=16 bench_regression.cpp -o bench
+///   g++ -std=c++20 -O2 -Iinclude -DCOEFFS=16 benchmarks/regression_bench.cpp -o bench
 ///
 /// Least squares fit of a polynomial with COEFFS coefficients to SAMPLES
 /// points, by gradient descent. Every residual depends on every coefficient,

@@ -22,7 +22,9 @@ namespace dual {
 /// that pairs with that functor's base:
 ///
 ///     unary_operation             number_operand
+///     unary_operation_cached      number_operand
 ///     binary_operation            number_operands
+///     binary_operation_cached     number_operands
 ///     transform_unary_operation   array_operand
 ///     transform_binary_operation  array_operands
 ///     broadcast_operation         broadcast_operands
@@ -83,7 +85,9 @@ inline constexpr auto make_duo(const number<T, Dn...> &n) {
 }
 
 /// @brief Base class for unary operations on numbers.
-template <class Derived>
+/// @tparam Cached Whether `dvalue` also takes the result's value, already computed: the derivative
+/// of `exp` is `exp` itself, and need not be computed again.
+template <class Derived, bool Cached = false>
 struct unary_operation {
   /// @brief Applies the unary operation to a number.
   template <class T, std::size_t... D1>
@@ -109,7 +113,11 @@ struct unary_operation {
   /// @brief Updates the derivative value of the result for a specific index.
   template <std::size_t D, class N>
   constexpr void update_dvalue(const N &n1, N &n) const {
-    n.template dvalue<D>(self()->dvalue(make_duo<D>(n1)));
+    if constexpr (Cached) {
+      n.template dvalue<D>(self()->dvalue(make_duo<D>(n1), n.value()));
+    } else {
+      n.template dvalue<D>(self()->dvalue(make_duo<D>(n1)));
+    }
   }
 
  private:
@@ -119,6 +127,10 @@ struct unary_operation {
     (update_dvalue<Dn>(n1, n), ...);
   }
 };
+
+/// @brief A unary operation whose derivative reuses its value.
+template <class Derived>
+using unary_operation_cached = unary_operation<Derived, true>;
 
 /// @brief Helper types for managing indices in binary operations.
 template <class N1, class N2>
@@ -130,7 +142,9 @@ struct binary_operation_indices {
 };
 
 /// @brief Base class for binary operations on numbers.
-template <class Derived>
+/// @tparam Cached Whether `dvalue` also takes the result's value, already computed: the derivative
+/// of `x^y` along `y` is `x^y * ln(x)`, and `x^y` need not be computed again.
+template <class Derived, bool Cached = false>
 struct binary_operation {
   /// @brief Applies the binary operation to a number and a constant.
   /// @tparam T The number's value type, which @p s2 is converted to.
@@ -180,17 +194,27 @@ struct binary_operation {
     n.value(self()->value(v1, v2));
   }
 
+  /// @brief The derived class's `dvalue`, given the result's value too if it is cached.
+  template <class N, class... Operands>
+  constexpr auto dvalue(const N &n, const Operands &...operands) const {
+    if constexpr (Cached) {
+      return self()->dvalue(operands..., n.value());
+    } else {
+      return self()->dvalue(operands...);
+    }
+  }
+
   /// @brief Updates the derivative value for a specific index. An operand that is constant along
   /// it arrives as a bare value, which may itself be a number.
   template <std::size_t D, class N1, class N2, class N>
   constexpr void update_dvalue(const N1 &n1, const N2 &n2, N &n) const {
     using constant = typename N::value_type;
     if constexpr (std::is_same_v<N1, constant>) {
-      n.template dvalue<D>(self()->dvalue(n1, make_duo<D>(n2)));
+      n.template dvalue<D>(dvalue(n, n1, make_duo<D>(n2)));
     } else if constexpr (std::is_same_v<N2, constant>) {
-      n.template dvalue<D>(self()->dvalue(make_duo<D>(n1), n2));
+      n.template dvalue<D>(dvalue(n, make_duo<D>(n1), n2));
     } else {
-      n.template dvalue<D>(self()->dvalue(make_duo<D>(n1), make_duo<D>(n2)));
+      n.template dvalue<D>(dvalue(n, make_duo<D>(n1), make_duo<D>(n2)));
     }
   }
 
@@ -201,6 +225,10 @@ struct binary_operation {
     (update_dvalue<Dn>(n1, n2, n), ...);
   }
 };
+
+/// @brief A binary operation whose derivative reuses its value.
+template <class Derived>
+using binary_operation_cached = binary_operation<Derived, true>;
 
 /// @brief Base class for element-wise unary operations on arrays.
 template <class Derived>

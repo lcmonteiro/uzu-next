@@ -4,7 +4,7 @@
 /// @brief The smallest graph worth testing: a 2D point, a relative constraint between two of
 /// them, and an absolute one against a measurement.
 ///
-/// Every test in this folder is built from these three. A node supplies `plus`, an edge supplies
+/// Most of the graph tests are built from these three. A node supplies `plus`, an edge supplies
 /// `error`, and neither knows the graph exists -- so the fixture is the whole of what a user of
 /// the library writes, and testing against it tests the same surface they meet.
 /// ===============================================================================================

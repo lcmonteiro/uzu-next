@@ -17,7 +17,7 @@
 namespace dual {
 /// @brief Functor for computing square root and its derivative for dual
 /// numbers.
-struct sqrt_operation : unary_operation<sqrt_operation> {
+struct sqrt_operation : unary_operation_cached<sqrt_operation> {
   /// @brief Computes the square root of a value.
   template <class T>
   auto value(const T &v) const {
@@ -27,9 +27,8 @@ struct sqrt_operation : unary_operation<sqrt_operation> {
 
   /// @brief Computes the derivative of the square root operation.
   template <class T>
-  auto dvalue(const duo<T> &n) const {
-    using std::sqrt;
-    return n.d / (T{2} * sqrt(n.v));
+  auto dvalue(const duo<T> &n, const T &value) const {
+    return n.d / (T{2} * value);
   }
 };
 

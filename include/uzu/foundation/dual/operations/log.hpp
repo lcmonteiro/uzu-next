@@ -16,7 +16,7 @@
 namespace dual {
 /// @brief Functor for computing the natural logarithm and its derivative for
 /// dual numbers.
-struct log_operation : unary_operation<log_operation> {
+struct log_operation : unary_operation_cached<log_operation> {
   /// @brief Computes the natural logarithm of a value.
   template <class T>
   auto value(const T &v) const {
@@ -29,10 +29,9 @@ struct log_operation : unary_operation<log_operation> {
   /// NaN for a negative value, where the logarithm has no real derivative; an infinity at zero,
   /// which is the limit there.
   template <class T>
-  auto dvalue(const duo<T> &n) const {
-    using std::log;
+  auto dvalue(const duo<T> &n, const T &value) const {
     if (n.v < 0) {
-      return log(n.v);  // NaN, at every level
+      return value;  // NaN, at every level
     }
     return n.d / n.v;
   }

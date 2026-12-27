@@ -9,8 +9,8 @@
 #   * runs the test suite with ctest.
 #
 # uzu is header-only and depends on nothing outside the standard library, so there is nothing to
-# fetch and nothing to link against. Most of the build time is the test suite: every assertion in
-# tests/ is a static_assert, so the compiler evaluates each fit rather than running it.
+# fetch and nothing to link against. Most of the build time is the test suite: most of it is
+# static_asserts, so the compiler evaluates those fits rather than the program running them.
 #
 # Configuration via environment variables:
 #   BUILD_DIR=build       Build directory.

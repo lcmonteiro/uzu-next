@@ -84,11 +84,9 @@ That surfaced four things, all fixed here (the other rows came later, from revie
 | `functional/transform.hpp` | the `dual::array` overload did not compile: it called `std::apply` on each element, which is a number, not a tuple. Both overloads are `constexpr` now |
 | `operations/base.hpp` | a number combines with a scalar of any arithmetic type but `bool`, converted to the number's own scalar type, so `n * 2` works. Two numbers must share a scalar type. Both used to pass the operator's constraint and then fail inside `std::invoke` |
 | all vendored headers | the `@tparam`/`@param`/`@return` lines that restated a signature are gone - about 420 of them - leaving a `@brief` per declaration and the few tags that state a precondition. Docs that were wrong are fixed: `number`'s constructors, `log`'s derivative at zero, `duo`, and `number<T, S>` for a template that is `number<T, Dn...>`. `indices_interception_t` is `indices_intersection_t` |
-| `types/bezier_curve_5.hpp` | `<algorithm>`, `<cmath>`, `<cstddef>`, `<limits>`, `<numeric>` and `<utility>` added — it used `std::abs`, `std::clamp`, `size_t`, `std::numeric_limits` and `std::index_sequence` without them |
-| `types/bezier_curve_5.hpp` | `iota<T, N>()` added. The header called it without ever declaring it; GCC rejects the non-dependent name outright, and Clang only accepted it because the member initializer was never instantiated. It is spelled the way `bezier_curve.hpp`, which this was extracted from, spells it |
+| `functional/foreach.hpp` | removed: nothing used it |
 
-`types/` is local rather than upstream, so the last two are this repository's
-own bugs rather than drift from `library-dual`. Every header now compiles
+Every header now compiles
 standalone under GCC 13.3 and Clang 18.1, warning-free.
 
 ## Re-syncing
@@ -151,16 +149,17 @@ template instantiations.
 | `dual::impl::indices_filter` | 889 |
 
 **About half of all instantiations are libstdc++ tuple plumbing**, not this
-library. `number` stores its derivatives in a `std::tuple<dvalue_type<Dn>...>`,
-so every distinct index set instantiates a fresh tuple, its recursive
+library. `number` stored its derivatives in a `std::tuple<dvalue_type<Dn>...>`
+when this was measured, so every distinct index set instantiated a fresh tuple, its recursive
 `_Tuple_impl` chain, and the constructor-constraint machinery behind it -
 `__and_`, `__or_`, `_TupleConstraints`, `is_constructible`, `is_convertible`,
 `is_assignable`. `std::get<dvalue_type<I>>` adds a `__get_helper` walk per
 derivative read.
 
-The index-set algebra is **not** the bottleneck: `indices_filter` accounts for
-889 instantiations out of 122,307. The cost is in what the index set is used
-to build, not in computing it.
+By count, the index-set algebra is not the bottleneck: `indices_filter` accounts
+for 889 instantiations out of 122,307. Counts are not cost, though:
+[dual-storage.md](dual-storage.md#what-is-left-profiled) times it at 17% of the
+template instantiation time once the tuple is gone.
 
 Two things follow. Replacing the tuple with a flat `std::array<T, N>` indexed
 by position removes the largest block of work outright - that is what this

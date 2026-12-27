@@ -4,8 +4,8 @@
 /// @brief Defines exponential operations for dual numbers, including derivative
 /// computations and element-wise array transforms.
 ///
-/// This is the one operation that cannot run in a constant expression: it bottoms out in
-/// `std::exp`, and none of `<cmath>` is `constexpr` before C++26. An expression that reaches for
+/// Like every operation built on `<cmath>`, it cannot run in a constant expression: it bottoms out
+/// in `std::exp`, and none of `<cmath>` is `constexpr` before C++26. An expression that reaches for
 /// it is a run-time expression, whatever the functions around it are marked.
 /// ===============================================================================================
 #ifndef UZU_FOUNDATION_DUAL_OPERATIONS_EXP_HPP
@@ -20,7 +20,7 @@
 namespace dual {
 /// @brief Functor for computing the exponential function and its derivative for
 /// dual numbers.
-struct exp_operation : unary_operation<exp_operation> {
+struct exp_operation : unary_operation_cached<exp_operation> {
   /// @brief Computes the exponential of a value.
   template <class T>
   auto value(const T &v) const {
@@ -30,9 +30,8 @@ struct exp_operation : unary_operation<exp_operation> {
 
   /// @brief Computes the derivative of the exponential function.
   template <class T>
-  auto dvalue(const duo<T> &n) const {
-    using std::exp;
-    return exp(n.v) * n.d;
+  auto dvalue(const duo<T> &n, const T &value) const {
+    return value * n.d;
   }
 };
 

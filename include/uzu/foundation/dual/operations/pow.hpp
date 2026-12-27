@@ -19,7 +19,7 @@
 namespace dual {
 /// @brief Binary functor for exponentiation and its derivatives for dual
 /// numbers.
-struct pow_operation : binary_operation<pow_operation> {
+struct pow_operation : binary_operation_cached<pow_operation> {
   /// @brief Computes the exponentiation of two values.
   template <class T>
   auto value(const T &v1, const T &v2) const {
@@ -29,19 +29,19 @@ struct pow_operation : binary_operation<pow_operation> {
 
   /// @brief Derivative of pow(n1.v, n2.v) when base and exponent both carry the index.
   template <class T>
-  auto dvalue(const duo<T> &n1, const duo<T> &n2) const {
-    return base_term(n1.v, n2.v, n1.d) + exponent_term(n1.v, n2.v, n2.d);
+  auto dvalue(const duo<T> &n1, const duo<T> &n2, const T &value) const {
+    return base_term(n1.v, n2.v, n1.d) + exponent_term(n1.v, n2.v, n2.d, value);
   }
 
   /// @brief Derivative of pow(v1, n2.v) when only the exponent carries the index.
   template <class T>
-  auto dvalue(const T &v1, const duo<T> &n2) const {
-    return exponent_term(v1, n2.v, n2.d);
+  auto dvalue(const T &v1, const duo<T> &n2, const T &value) const {
+    return exponent_term(v1, n2.v, n2.d, value);
   }
 
   /// @brief Derivative of pow(n1.v, v2) when only the base carries the index.
   template <class T>
-  auto dvalue(const duo<T> &n1, const T &v2) const {
+  auto dvalue(const duo<T> &n1, const T &v2, const T &) const {
     return base_term(n1.v, v2, n1.d);
   }
 
@@ -58,7 +58,8 @@ struct pow_operation : binary_operation<pow_operation> {
     return vanishes(x.value()) && (vanishes(x.template dvalue<Dn>()) && ...);
   }
 
-  /// @brief What the base contributes: `y * x^(y-1) * dx`.
+  /// @brief What the base contributes: `y * x^(y-1) * dx`. Not taken from `x^y`, which would have
+  /// to be divided by an `x` that may be zero.
   ///
   /// Zero when the exponent is zero: `x^0` is the constant one, and evaluating the formula at
   /// `x = 0` would multiply zero by `0^-1`, which is NaN.
@@ -71,7 +72,7 @@ struct pow_operation : binary_operation<pow_operation> {
     return y * pow(x, y - T{1}) * dx;
   }
 
-  /// @brief What the exponent contributes: `x^y * ln(x) * dy`.
+  /// @brief What the exponent contributes: `x^y * ln(x) * dy`, where @p value is `x^y`.
   ///
   /// Zero when the exponent does not vary (`dy == 0`), whatever the base, and zero at `x = 0`
   /// with a positive exponent, which is the limit of `x^y * ln(x)`. Evaluating the formula in
@@ -81,13 +82,12 @@ struct pow_operation : binary_operation<pow_operation> {
   /// Where `x` is itself a number passing through zero, the limit's own derivative is zero only
   /// for `y > 1`.
   template <class T>
-  static auto exponent_term(const T &x, const T &y, const T &dy) -> T {
+  static auto exponent_term(const T &x, const T &y, const T &dy, const T &value) -> T {
     if (vanishes(dy) || (vanishes(x) && y > 0) || (x == 0 && y > 1)) {
       return T{0};
     }
     using std::log;
-    using std::pow;
-    return pow(x, y) * log(x) * dy;
+    return value * log(x) * dy;
   }
 };
 

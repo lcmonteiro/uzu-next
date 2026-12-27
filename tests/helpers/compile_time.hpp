@@ -4,9 +4,9 @@
 /// @brief What every compile-time test in this folder needs.
 ///
 /// The comparisons are here rather than in `<cmath>` because `std::fabs` cannot run in a constant
-/// expression, and every assertion in this suite is a `static_assert`. `passed` is what a test
-/// binary does at run time: by the time it runs, the compiler has already evaluated every fit and
-/// every property, so all that is left is to say so.
+/// expression, and every assertion in a compile-time test is a `static_assert`. `passed` is what a
+/// test binary does at run time: by the time it runs, the compiler has already evaluated every fit
+/// and every property, so all that is left is to say so.
 /// ===============================================================================================
 #ifndef UZU_TESTS_HELPERS_COMPILE_TIME_HPP
 #define UZU_TESTS_HELPERS_COMPILE_TIME_HPP
