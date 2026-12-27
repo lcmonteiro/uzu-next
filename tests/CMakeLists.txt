@@ -26,6 +26,7 @@ set(UZU_COMPILE_TIME_TESTS
   dual_functional_test.cpp
   dual_operators_test.cpp
   keywords_test.cpp
+  tune_test.cpp
   trajectory_compile_time_test.cpp)
 
 set(UZU_RUNTIME_TESTS

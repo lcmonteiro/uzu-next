@@ -26,6 +26,7 @@ include/
       node.hpp                          the node base
       edge.hpp                          the edge base
     kernel.hpp                          the radial kernel
+    tune.hpp                            a system's parameters, from recordings of it
     algorithm.hpp                       what an algorithm has to supply
     algorithm/
       gradient.hpp                      plain descent
@@ -386,7 +387,7 @@ whole fit, and holds the estimates to be those of the plain fit to the bit.
 
 #### Learning a graph's own constants
 
-There is no tuner, because a graph already is one. To learn a bias or a sigma from runs whose
+A graph tunes a graph with nothing added. To learn a bias or a sigma from runs whose
 answer is known, make what is unknown a node, and each run an edge whose `error` fits the inner
 graph and subtracts the known answer. The outer graph hands the edge dual numbers, as it hands any
 other, and the edge builds the inner graph over them. `examples/learn_bias.cpp` is that whole.
@@ -416,6 +417,18 @@ recording before tuning. If it grows with the length, raise the lower limit or l
 Nor is one start enough there. In `examples/lane_tuning.cpp` a camera is sometimes wrong, the best
 sigma is the one that just rejects it, and a slightly larger one is worse than a much larger one:
 most starts end elsewhere. Start from several, keep the best, and judge it on unseen recordings.
+
+#### Tuning a system to its recordings
+
+When what is tuned is not a graph but anything given an input, stepped and read, there is
+`uzu::tune<system>(guess, recordings)`; `examples/tune_system.cpp` is the whole of it. The system
+is a template over its scalar, so that its output carries the derivative by each parameter.
+
+It is a loop over `rprop`, not a graph. An edge has as many residuals as its type says, and a
+recording is as long as it is: with one residual per step, 400 steps took 39 s to compile. And the
+kernel stops listening to a residual far beyond its sigma, which is right for a wrong reading and
+wrong for a first guess. So `tune` minimises the plain mean squared difference, and a grossly wrong
+sample in a recording does pull on the result.
 
 ## What the fit does, per pass
 
