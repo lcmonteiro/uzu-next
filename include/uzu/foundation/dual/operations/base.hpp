@@ -196,7 +196,7 @@ struct binary_operation {
 
   /// @brief The derived class's `dvalue`, given the result's value too if it is cached.
   template <class N, class... Operands>
-  constexpr auto derivative(const N &n, const Operands &...operands) const {
+  constexpr auto dvalue(const N &n, const Operands &...operands) const {
     if constexpr (Cached) {
       return self()->dvalue(operands..., n.value());
     } else {
@@ -210,11 +210,11 @@ struct binary_operation {
   constexpr void update_dvalue(const N1 &n1, const N2 &n2, N &n) const {
     using constant = typename N::value_type;
     if constexpr (std::is_same_v<N1, constant>) {
-      n.template dvalue<D>(derivative(n, n1, make_duo<D>(n2)));
+      n.template dvalue<D>(dvalue(n, n1, make_duo<D>(n2)));
     } else if constexpr (std::is_same_v<N2, constant>) {
-      n.template dvalue<D>(derivative(n, make_duo<D>(n1), n2));
+      n.template dvalue<D>(dvalue(n, make_duo<D>(n1), n2));
     } else {
-      n.template dvalue<D>(derivative(n, make_duo<D>(n1), make_duo<D>(n2)));
+      n.template dvalue<D>(dvalue(n, make_duo<D>(n1), make_duo<D>(n2)));
     }
   }
 
