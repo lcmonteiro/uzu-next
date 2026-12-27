@@ -20,7 +20,7 @@
 namespace dual {
 /// @brief Functor for computing the exponential function and its derivative for
 /// dual numbers.
-struct exp_operation : unary_operation<exp_operation> {
+struct exp_operation : unary_operation_cached<exp_operation> {
   /// @brief Computes the exponential of a value.
   template <class T>
   auto value(const T &v) const {
@@ -28,10 +28,10 @@ struct exp_operation : unary_operation<exp_operation> {
     return exp(v);
   }
 
-  /// @brief The derivative of the exponential is the exponential.
+  /// @brief Computes the derivative of the exponential function.
   template <class T>
-  auto derivative(const T &, const T &f) const {
-    return f;
+  auto dvalue(const duo<T> &n, const T &value) const {
+    return value * n.d;
   }
 };
 

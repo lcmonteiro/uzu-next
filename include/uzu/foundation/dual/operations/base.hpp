@@ -22,6 +22,7 @@ namespace dual {
 /// that pairs with that functor's base:
 ///
 ///     unary_operation             number_operand
+///     unary_operation_cached      number_operand
 ///     binary_operation            number_operands
 ///     transform_unary_operation   array_operand
 ///     transform_binary_operation  array_operands
@@ -83,22 +84,82 @@ inline constexpr auto make_duo(const number<T, Dn...> &n) {
 }
 
 /// @brief Base class for unary operations on numbers.
-///
-/// An operation supplies two functions: `value(v)`, and `derivative(v, f)`, the slope of the first
-/// at `v`. It is given `f`, the value already computed, so that it need not compute it again: the
-/// derivative of `exp` is `f` itself. Both are called once, however many indices the number
-/// carries, and the chain rule is applied here.
 template <class Derived>
 struct unary_operation {
   /// @brief Applies the unary operation to a number.
   template <class T, std::size_t... D1>
   constexpr auto operator()(const number<T, D1...> &n1) const {
-    const auto *self = static_cast<const Derived *>(this);
     auto result = overwritten<number<T, D1...>>();
-    result.value(self->value(n1.value()));
-    const auto derivative = self->derivative(n1.value(), result.value());
-    (result.template dvalue<D1>(derivative * n1.template dvalue<D1>()), ...);
+    update_value(n1.value(), result);
+    update_dvalues(indices<D1...>{}, n1, result);
     return result;
+  }
+
+ protected:
+  /// @brief Retrieves the derived class instance.
+  constexpr auto self() const {
+    return static_cast<const Derived *>(this);
+  }
+
+  /// @brief Updates the value of the result.
+  template <class T, class N>
+  constexpr void update_value(const T &v1, N &n) const {
+    n.value(self()->value(v1));
+  }
+
+  /// @brief Updates the derivative value of the result for a specific index.
+  template <std::size_t D, class N>
+  constexpr void update_dvalue(const N &n1, N &n) const {
+    n.template dvalue<D>(self()->dvalue(make_duo<D>(n1)));
+  }
+
+ private:
+  /// @brief Updates all derivative values in a pack.
+  template <std::size_t... Dn, class N>
+  constexpr void update_dvalues(const indices<Dn...>, const N &n1, N &n) const {
+    (update_dvalue<Dn>(n1, n), ...);
+  }
+};
+
+/// @brief Base class for unary operations on numbers whose derivative reuses their value.
+///
+/// As `unary_operation`, except that `dvalue` also takes the result's value, already computed: the
+/// derivative of `exp` is `exp` itself, and need not be computed again.
+template <class Derived>
+struct unary_operation_cached {
+  /// @brief Applies the unary operation to a number.
+  template <class T, std::size_t... D1>
+  constexpr auto operator()(const number<T, D1...> &n1) const {
+    auto result = overwritten<number<T, D1...>>();
+    update_value(n1.value(), result);
+    update_dvalues(indices<D1...>{}, n1, result);
+    return result;
+  }
+
+ protected:
+  /// @brief Retrieves the derived class instance.
+  constexpr auto self() const {
+    return static_cast<const Derived *>(this);
+  }
+
+  /// @brief Updates the value of the result.
+  template <class T, class N>
+  constexpr void update_value(const T &v1, N &n) const {
+    n.value(self()->value(v1));
+  }
+
+  /// @brief Updates the derivative value of the result for a specific index, from its value, which
+  /// is already there.
+  template <std::size_t D, class N>
+  constexpr void update_dvalue(const N &n1, N &n) const {
+    n.template dvalue<D>(self()->dvalue(make_duo<D>(n1), n.value()));
+  }
+
+ private:
+  /// @brief Updates all derivative values in a pack.
+  template <std::size_t... Dn, class N>
+  constexpr void update_dvalues(const indices<Dn...>, const N &n1, N &n) const {
+    (update_dvalue<Dn>(n1, n), ...);
   }
 };
 

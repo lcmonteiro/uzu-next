@@ -25,19 +25,19 @@ inline auto sigmoid(const T &n) {
 }
 
 /// @brief Functor for computing the sigmoid and its derivative for dual numbers.
-struct sigmoid_operation : unary_operation<sigmoid_operation> {
+struct sigmoid_operation : unary_operation_cached<sigmoid_operation> {
   /// @brief Computes the sigmoid of a value.
   template <class T>
   auto value(const T &v) const {
     return sigmoid(v);
   }
 
-  /// @brief The derivative of the sigmoid, `f (1 - f)`.
+  /// @brief Computes the derivative of the sigmoid, `value * (1 - value) * n.d`.
   ///
-  /// It is zero from about 37 on, where @p f has rounded to one.
+  /// It is zero from about 37 on, where @p value has rounded to one.
   template <class T>
-  auto derivative(const T &, const T &f) const {
-    return f * (T{1} - f);
+  auto dvalue(const duo<T> &n, const T &value) const {
+    return value * (T{1} - value) * n.d;
   }
 };
 

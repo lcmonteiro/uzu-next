@@ -10,7 +10,6 @@
 #include <functional>
 
 #include "uzu/foundation/dual/operations/base.hpp"
-#include "uzu/foundation/dual/operations/multiplies.hpp"
 
 namespace dual {
 /// @brief Functor for computing the negation and its derivative for dual
@@ -22,10 +21,10 @@ struct negate : unary_operation<negate> {
     return -v;
   }
 
-  /// @brief The derivative of the negation is minus one.
+  /// @brief Computes the derivative of the negation operation.
   template <class T>
-  constexpr auto derivative(const T &, const T &) const {
-    return -1;
+  constexpr auto dvalue(const duo<T> &n) const {
+    return -n.d;
   }
 };
 

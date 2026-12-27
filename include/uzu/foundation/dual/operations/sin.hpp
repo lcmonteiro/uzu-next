@@ -24,11 +24,11 @@ struct sin_operation : unary_operation<sin_operation> {
     return sin(v);
   }
 
-  /// @brief The derivative of the sine is the cosine.
+  /// @brief Computes the derivative of the sine operation.
   template <class T>
-  auto derivative(const T &v, const T &) const {
+  auto dvalue(const duo<T> &n) const {
     using std::cos;
-    return cos(v);
+    return cos(n.v) * n.d;
   }
 };
 
