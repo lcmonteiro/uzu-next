@@ -1,0 +1,190 @@
+/// ===============================================================================================
+/// @file
+///
+/// @brief Tuning a system whose every step is a graph optimization.
+///
+/// A robot drives along a corridor. Its wheels say how far it moved, but read too much; a beacon
+/// says where it is, but is noisy and reads from the wrong origin. At each step a graph finds the
+/// position that agrees best with both:
+///
+///     nodes  before, now          the last position and this one
+///     edges  kept   (before)      where the last step left the robot
+///            moved  (before, now) the wheels, times their scale
+///            seen   (now)         the beacon, less its offset
+///
+/// The scale, the offset and how far to trust the beacon are unknown. `uzu::tune` learns them from
+/// drives whose true path was recorded. It needs nothing for the graph inside: the graph works over
+/// whatever scalar the system is given, and over dual numbers its fit carries the derivatives.
+/// ===============================================================================================
+
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdio>
+#include <random>
+#include <vector>
+
+#include "uzu.h"
+
+using uzu::beta;
+using uzu::edges;
+using uzu::init;
+using uzu::iterations;
+using uzu::key;
+using uzu::link;
+using uzu::lr;
+using uzu::momentum;
+using uzu::nodes;
+using uzu::sigma;
+
+namespace {
+
+// ---------------------------------------------------------------------------------------------
+// The graph.
+// ---------------------------------------------------------------------------------------------
+
+template <class T>
+struct position : uzu::node<position<T>, std::array<T, 1>, 1> {
+  using base = uzu::node<position<T>, std::array<T, 1>, 1>;
+  using base::base;
+
+  auto plus(const typename base::point &delta) const -> std::array<T, 1> {
+    return {this->estimation()[0] + delta[0]};
+  }
+};
+
+/// @brief Something that says where the robot is.
+template <class T>
+struct place : uzu::edge<place<T>, std::array<T, 1>, 1> {
+  using base = uzu::edge<place<T>, std::array<T, 1>, 1>;
+  using base::base;
+
+  template <class A>
+  auto error(const A &at) const {
+    return at - this->measurement();
+  }
+};
+
+/// @brief Something that says how far it moved.
+template <class T>
+struct movement : uzu::edge<movement<T>, std::array<T, 1>, 1> {
+  using base = uzu::edge<movement<T>, std::array<T, 1>, 1>;
+  using base::base;
+
+  template <class A, class B>
+  auto error(const A &from, const B &to) const {
+    return (to - from) - this->measurement();
+  }
+};
+
+// ---------------------------------------------------------------------------------------------
+// The system: given what the sensors read, stepped, and asked where the robot is.
+// ---------------------------------------------------------------------------------------------
+
+struct readings {
+  double wheels;
+  double beacon;
+};
+
+/// @brief The beacon's sigma, against one for the wheels, stays in here.
+constexpr auto trust = uzu::bounded{0.5, 20.0};
+
+/// @brief Its parameters are the wheels' scale, the beacon's offset, and the free number behind
+/// the beacon's sigma.
+template <class T>
+class locator {
+ public:
+  explicit locator(const std::array<T, 3> &params)
+      : scale_{params[0]}, offset_{params[1]}, beacon_sigma_{trust(params[2])} {
+  }
+
+  void set_input(const readings &now) {
+    readings_ = now;
+  }
+
+  void step() {
+    const T moved_by = scale_ * readings_.wheels;
+
+    auto before = position<T>(init = {at_}, sigma = {0.1});
+    auto now = position<T>(init = {at_ + moved_by}, sigma = {0.1});
+
+    auto kept = place<T>(init = {at_}, sigma = {1.0});
+    auto moved = movement<T>(init = {moved_by}, sigma = {1.0});
+    auto seen = place<T>(init = {readings_.beacon - offset_}, sigma = {beacon_sigma_});
+
+    auto graph = uzu::graph{
+        momentum{lr = 0.1, beta = 0.5},
+        nodes{key<0>(before), key<1>(now)},
+        edges{link<0>(kept), link<0, 1>(moved), link<1>(seen)}};
+    graph.fit(iterations = 10);
+
+    at_ = now.estimation()[0];
+  }
+
+  auto get_output() const -> T {
+    return at_;
+  }
+
+ private:
+  T scale_;
+  T offset_;
+  T beacon_sigma_;
+  T at_{};
+  readings readings_{};
+};
+
+// ---------------------------------------------------------------------------------------------
+// The drives, simulated.
+// ---------------------------------------------------------------------------------------------
+
+constexpr double true_scale = 0.9;
+constexpr double true_offset = 0.4;
+
+struct sample {
+  readings sensors;
+  double truth;
+};
+
+auto drive(unsigned seed, std::size_t steps) -> std::vector<sample> {
+  std::mt19937 bits(seed);
+  const auto between = [&bits](double low, double high) {
+    return low + (high - low) * static_cast<double>(bits()) / 4294967296.0;
+  };
+
+  auto out = std::vector<sample>(steps);
+  double at = 0.0;
+  double speed = 0.0;
+  for (std::size_t i = 0; i < steps; ++i) {
+    if (i % 20 == 0) {
+      speed = between(-0.2, 0.3);
+    }
+    at += speed;
+    out[i].sensors.wheels = speed / true_scale + between(-0.05, 0.05);
+    out[i].sensors.beacon = at + true_offset + between(-0.3, 0.3);
+    out[i].truth = at;
+  }
+  return out;
+}
+
+}  // namespace
+
+auto main() -> int {
+  const auto drives = std::vector{drive(1, 150), drive(2, 250), drive(3, 200)};
+  const auto unseen = drive(4, 500);
+
+  // Trust the wheels as they are, the beacon as it is, and both alike.
+  const auto guess = std::array{1.0, 0.0, trust.inverse(1.0)};
+  const auto best = uzu::tune<locator>(guess, drives, iterations = 100);
+
+  std::printf("wheel scale    %.3f (true %.3f)\n", best.params[0], true_scale);
+  std::printf("beacon offset  %.3f (true %.3f)\n", best.params[1], true_offset);
+  std::printf("beacon sigma   %.2f times the wheels'\n", trust(best.params[2]));
+
+  const double before = std::sqrt(uzu::replay_error<locator>(guess, unseen));
+  const double after = std::sqrt(uzu::replay_error<locator>(best.params, unseen));
+  std::printf("a drive not learnt from: %.3f off before, %.3f after\n", before, after);
+
+  const bool found = std::fabs(best.params[0] - true_scale) < 0.03 &&
+                     std::fabs(best.params[1] - true_offset) < 0.03;
+  return found && after < 0.5 * before ? 0 : 1;
+}

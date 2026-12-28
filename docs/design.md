@@ -420,8 +420,9 @@ most starts end elsewhere. Start from several, keep the best, and judge it on un
 
 #### Tuning a system to its recordings
 
-When what is tuned is not a graph but anything given an input, stepped and read, there is
-`uzu::tune<system>(guess, recordings)`; `examples/tune_system.cpp` is the whole of it. The system
+When what is tuned is anything given an input, stepped and read, there is
+`uzu::tune<system>(guess, recordings)`; `examples/tune_system.cpp` is the whole of it. A step may
+fit a graph, as in `examples/tune_graph.cpp`, with `gradient` or `momentum` inside. The system
 is a template over its scalar, so that its output carries the derivative by each parameter.
 
 It is a loop over `rprop`, not a graph. An edge has as many residuals as its type says, and a
