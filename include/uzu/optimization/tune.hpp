@@ -20,10 +20,13 @@
 #define UZU_OPTIMIZATION_TUNE_HPP
 
 #include <array>
+#include <concepts>
 #include <cstddef>
 #include <iterator>
+#include <type_traits>
 #include <utility>
 
+#include "uzu/foundation/dual/derivatives.hpp"
 #include "uzu/foundation/dual/number.hpp"
 #include "uzu/foundation/dual/operations/minus.hpp"
 #include "uzu/foundation/dual/operations/multiplies.hpp"
@@ -35,17 +38,42 @@ namespace uzu {
 
 /// @brief A system over the scalar @p T: built from its @p P parameters, then given an input,
 /// stepped and read, once per sample.
+///
+/// Its output must be a @p T, not merely something that converts to one: a `double` read out of a
+/// system over dual numbers would convert, with every derivative gone, and nothing would be tuned.
 template <class System, class T, std::size_t P, class Input>
 concept steppable = requires(System system, const std::array<T, P> &params, const Input &input) {
   System{params};
   system.input(input);
   system.step();
-  { system.output() } -> dual::convertible_to<T>;
+  requires std::same_as<std::remove_cvref_t<decltype(system.output())>, T>;
 };
 
 /// @brief Whether @p R is a range of recordings, rather than one: whether its elements are ranges.
 template <class R>
 concept several_recordings = requires(const R &recordings) { std::begin(*std::begin(recordings)); };
+
+namespace impl {
+/// @brief The input of the first sample of @p recordings. Never called: only its type is read.
+template <class Recordings>
+constexpr auto first_input(const Recordings &recordings) {
+  if constexpr (several_recordings<Recordings>) {
+    return first_input(*std::begin(recordings));
+  } else {
+    const auto &[input, expected] = *std::begin(recordings);
+    return input;
+  }
+}
+}  // namespace impl
+
+/// @brief Whether @p System, over the scalar @p T, can be stepped through @p Recordings.
+template <template <class> class System, class T, std::size_t P, class Recordings>
+concept replays =
+    steppable<System<T>, T, P, decltype(impl::first_input(std::declval<const Recordings &>()))>;
+
+/// @brief The scalar `tune` works in: it carries a derivative by each of @p P parameters.
+template <std::size_t P>
+using tuning_scalar = decltype(dual::zero<double, P>());
 
 /// @brief What `tune` found.
 template <std::size_t P>
@@ -62,6 +90,7 @@ struct tuned {
 /// @param params The parameters, plain or dual.
 /// @param recordings One, or a range of them, with at least one sample in all.
 template <template <class> class System, class T, std::size_t P, class Recordings>
+  requires replays<System, T, P, Recordings>
 constexpr auto replay_error(const std::array<T, P> &params, const Recordings &recordings) -> T {
   auto total = T{};
   std::size_t count = 0;
@@ -69,9 +98,6 @@ constexpr auto replay_error(const std::array<T, P> &params, const Recordings &re
   const auto replay = [&](const auto &recording) {
     auto system = System<T>{params};
     for (const auto &[input, expected] : recording) {
-      static_assert(
-          steppable<System<T>, T, P, decltype(input)>,
-          "the system must be built from its parameters, and have input, step and output");
       system.input(input);
       system.step();
       const T off = system.output() - expected;
@@ -105,6 +131,8 @@ constexpr auto replay_error(const std::array<T, P> &params, const Recordings &re
 /// parameter in its own units, 0.1 unless given.
 template <
     template <class> class System, std::size_t P, class Recordings, impl::keyword_argument... Args>
+  requires replays<System, double, P, Recordings> &&
+               replays<System, tuning_scalar<P>, P, Recordings>
 constexpr auto tune(
     const std::array<double, P> &guess, const Recordings &recordings,
     const Args &...args) -> tuned<P> {
@@ -113,7 +141,7 @@ constexpr auto tune(
   const auto first_step = impl::find_one<impl::lr_tag>(0.1, args...);
 
   return [&]<std::size_t... Is>(std::index_sequence<Is...>) {
-    using scalar = dual::number<double, Is...>;
+    using scalar = tuning_scalar<P>;
 
     auto algorithm = rprop{lr = first_step}.template build<P, double>();
     auto params = guess;

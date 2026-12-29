@@ -105,6 +105,15 @@ struct no_step {
 
 using scalar = dual::number<double, 0, 1>;
 
+/// @brief Takes the tuner's scalar, but reads out a bare value.
+template <class T>
+struct drops {
+  std::array<T, 2> params;
+  void input(double);
+  void step();
+  auto output() const -> double;
+};
+
 /// @brief Written over `double` alone, so it cannot carry a derivative.
 struct plain_only {
   std::array<double, 2> params;
@@ -119,6 +128,33 @@ static_assert(!uzu::steppable<no_step<double>, double, 2, double>, "it has no st
 static_assert(!uzu::steppable<lag<double>, double, 3, double>, "three parameters for two");
 static_assert(!uzu::steppable<lag<double>, double, 2, const char *>, "an input it does not take");
 static_assert(!uzu::steppable<plain_only, scalar, 2, double>, "its scalar is not the tuner's");
+static_assert(!uzu::steppable<drops<scalar>, scalar, 2, double>, "a double has no derivatives");
+
+// ---- and is turned away at the call -----------------------------------------------------------
+
+template <template <class> class System, std::size_t P, class Recordings>
+concept tunes = requires(const std::array<double, P> &guess, const Recordings &recordings) {
+  uzu::tune<System>(guess, recordings);
+};
+
+template <template <class> class System, std::size_t P, class Recordings>
+concept scored = requires(const std::array<double, P> &params, const Recordings &recordings) {
+  uzu::replay_error<System>(params, recordings);
+};
+
+struct labelled {
+  const char *input;
+  double expected;
+};
+
+using one = std::array<sample, 8>;
+using several = std::array<std::span<const sample>, 2>;
+static_assert(tunes<lag, 2, one> && tunes<lag, 2, several>);
+static_assert(!tunes<no_step, 2, one> && !tunes<no_step, 2, several>, "it has no step");
+static_assert(!tunes<lag, 3, one>, "three parameters for two");
+static_assert(!tunes<lag, 2, std::array<labelled, 8>>, "an input it does not take");
+static_assert(!tunes<drops, 2, one> && scored<drops, 2, one>, "it can be replayed, not tuned");
+static_assert(!scored<no_step, 2, one>, "replay_error asks the same");
 
 }  // namespace
 
