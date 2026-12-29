@@ -431,13 +431,13 @@ kernel stops listening to a residual far beyond its sigma, which is right for a 
 wrong for a first guess. So `tune` minimises the plain mean squared difference, and a grossly wrong
 sample in a recording does pull on the result.
 
-`tune` is a loop over `uzu::tuner<system>(guess, error)`, which can be written out where that error
-does not suit. The tuner has the system's own `step` and `output`; its `input` also takes what is
-expected of that step, and `error(output, expected)` says what it costs. An output may be several
-numbers, or be judged by `kernel::radial` so that absurd readings stop pulling, as in
-`examples/tune_by_hand.cpp`. `update` ends a pass: it moves the parameters and restarts the system.
-A pass must replay the same recordings each time, since `rprop` compares it with the one before;
-`restart` goes between two of them.
+`tune` is a loop over the class `uzu::tuner<system, 2, error>`, here for two parameters, which can
+be written out where that error does not suit. The tuner has the system's own `step` and `output`;
+its `input` also takes what is expected of that step, and `error(output, expected)` says what it
+costs. An output may be several numbers, or be judged by `kernel::radial` so that absurd readings
+stop pulling, as in `examples/tune_by_hand.cpp`. `update` ends a pass: it moves the parameters and
+restarts the system. A pass must replay the same recordings each time, since `rprop` compares it
+with the one before; `restart` goes between two of them.
 
 ## What the fit does, per pass
 

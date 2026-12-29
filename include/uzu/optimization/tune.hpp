@@ -19,7 +19,7 @@
 /// To write the loop yourself, or to say what an error is, there is `uzu::tuner`: it is used as the
 /// system is, and `update` moves the parameters.
 ///
-///     auto tuner = uzu::tuner<plant>(guess, uzu::squared_error{});
+///     auto tuner = uzu::tuner<plant, 2>{guess};
 ///
 ///     for (int pass = 0; pass < 200; ++pass) {
 ///       for (const auto &[in, out] : recording) {
@@ -117,17 +117,35 @@ struct tuned {
   double error;                  ///< what they cost, per step
 };
 
-namespace impl {
-/// @brief What `uzu::tuner` makes. It is used as the system is, and adds up what each step costs
-/// until `update` learns from it.
-template <template <class> class System, class Expected, std::size_t P, class Error>
-class system_tuner {
+/// @brief Tunes a @p System stepped by hand: `input`, `step` and `output` as the system has them,
+/// and `update` to move the parameters once a pass over the recordings is done.
+///
+/// It adds up what each step costs, until `update` learns from it.
+/// @tparam System The system, over whatever scalar it is given.
+/// @tparam P How many parameters it has.
+/// @tparam Error What an output costs, zero or more: called at every step with the output and what
+/// was expected. The output may be anything it can score.
+/// @tparam Expected What is said to be expected of a step.
+template <
+    template <class> class System, std::size_t P, class Error = squared_error,
+    class Expected = double>
+  requires scores_output<Error, System<tuning_scalar<P>>, Expected, tuning_scalar<P>>
+class tuner {
  public:
   using scalar = tuning_scalar<P>;
 
-  constexpr system_tuner(const std::array<double, P> &guess, const Error &error, double first_step)
+  /// @brief Starts from @p guess.
+  /// @param args `lr`, the first step of every parameter in its own units, 0.1 unless given.
+  template <impl::keyword_argument... Args>
+  explicit constexpr tuner(const std::array<double, P> &guess, const Args &...args)
+      : tuner(guess, Error{}, args...) {
+  }
+
+  /// @brief Starts from @p guess, with this @p error.
+  template <impl::keyword_argument... Args>
+  constexpr tuner(const std::array<double, P> &guess, const Error &error, const Args &...args)
       : error_{error},
-        algorithm_{rprop{lr = first_step}.template build<P, double>()},
+        algorithm_{rprop{args...}.template build<P, double>()},
         params_{guess},
         best_{guess, std::numeric_limits<double>::quiet_NaN()} {
     restart();
@@ -210,23 +228,6 @@ class system_tuner {
   scalar total_{};
   std::size_t steps_ = 0;
 };
-}  // namespace impl
-
-/// @brief A tuner for @p System, starting from @p guess: `input`, `step` and `output` as the system
-/// has them, and `update` to move the parameters once a pass over the recordings is done.
-/// @tparam Expected What is said to be expected of a step: a `double`, unless given.
-/// @param error What an output costs, zero or more: called at every step with the output and what
-/// was expected. `squared_error`, or one's own; the output may be anything it can score.
-/// @param args `lr`, the first step of every parameter in its own units, 0.1 unless given.
-template <
-    template <class> class System, class Expected = double, std::size_t P, class Error,
-    impl::keyword_argument... Args>
-  requires scores_output<Error, System<tuning_scalar<P>>, Expected, tuning_scalar<P>>
-constexpr auto tuner(const std::array<double, P> &guess, const Error &error, const Args &...args) {
-  impl::keyword_set<impl::lr_tag>::check<Args...>();
-  return impl::system_tuner<System, Expected, P, Error>{
-      guess, error, impl::find_one<impl::lr_tag>(0.1, args...)};
-}
 
 /// @brief How far a system with these parameters is from what was recorded: the mean, over every
 /// sample, of the squared difference. Each recording is replayed by a new system.
@@ -285,7 +286,7 @@ constexpr auto tune(
   const auto passes = impl::find_one<impl::iterations_tag>(200, args...);
   const auto first_step = impl::find_one<impl::lr_tag>(0.1, args...);
 
-  auto tuner = uzu::tuner<System>(guess, squared_error{}, lr = first_step);
+  auto tuner = uzu::tuner<System, P>(guess, lr = first_step);
 
   const auto replay = [&](const auto &recording) {
     tuner.restart();

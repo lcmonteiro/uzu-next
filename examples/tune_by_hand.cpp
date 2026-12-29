@@ -74,16 +74,22 @@ auto record(unsigned seed, std::size_t steps) -> std::vector<sample> {
   return out;
 }
 
+/// @brief What an output costs: the graph's own kernel, which stops growing once far from its
+/// sigma.
+struct capped {
+  template <class T>
+  auto operator()(const T &speed, double expected) const {
+    return uzu::kernel::radial(speed - expected, 0.5);
+  }
+};
+
 }  // namespace
 
 auto main() -> int {
   const auto recording = record(1, 500);
   const auto guess = std::array{1.0, 0.1};
 
-  // What an output costs: the graph's own kernel, which stops growing once far from its sigma.
-  auto tuner = uzu::tuner<motor>(guess, [](const auto &speed, double expected) {
-    return uzu::kernel::radial(speed - expected, 0.5);
-  });
+  auto tuner = uzu::tuner<motor, 2, capped>{guess};
 
   for (int pass = 0; pass < 200; ++pass) {
     for (const auto &[voltage, speed] : recording) {

@@ -175,7 +175,7 @@ struct lag_and_speed : lag<T> {
 };
 
 constexpr auto by_hand = [] {
-  auto tuner = uzu::tuner<lag>(std::array{1.0, 0.1}, uzu::squared_error{});
+  auto tuner = uzu::tuner<lag, 2>(std::array{1.0, 0.1});
   for (int pass = 0; pass < 200; ++pass) {
     for (const auto &[input, expected] : long_run) {
       tuner.input(input, expected);
@@ -187,12 +187,14 @@ constexpr auto by_hand = [] {
 }();
 static_assert(by_hand.params == from_one.params, "tune is this loop");
 
-constexpr auto from_two_outputs = [] {
+constexpr auto both_squared = [](const auto &output, const auto &expected) {
   constexpr auto square = uzu::squared_error{};
-  auto tuner = uzu::tuner<lag_and_speed, std::array<double, 2>>(
-      std::array{1.0, 0.1}, [=](const auto &output, const auto &expected) {
-        return square(output[0], expected[0]) + square(output[1], expected[1]);
-      });
+  return square(output[0], expected[0]) + square(output[1], expected[1]);
+};
+
+constexpr auto from_two_outputs = [] {
+  auto tuner = uzu::tuner<lag_and_speed, 2, decltype(both_squared), std::array<double, 2>>(
+      std::array{1.0, 0.1});
   for (int pass = 0; pass < 200; ++pass) {
     double before = 0;
     for (const auto &[input, expected] : short_run) {
@@ -207,7 +209,7 @@ constexpr auto from_two_outputs = [] {
 static_assert(near(from_two_outputs[0], truth[0]) && near(from_two_outputs[1], truth[1]));
 
 constexpr bool update_moves_and_restarts = [] {
-  auto tuner = uzu::tuner<lag>(std::array{1.0, 0.1}, uzu::squared_error{});
+  auto tuner = uzu::tuner<lag, 2>(std::array{1.0, 0.1});
   tuner.update();
   const bool untouched = tuner.params() == std::array{1.0, 0.1};
   tuner.input(1.0, 0.0);
@@ -226,6 +228,33 @@ static_assert(uzu::scores_output<to_square, lag<scalar>, double, scalar>);
 static_assert(!uzu::scores_output<decltype(to_plain), lag<scalar>, double, scalar>, "no slope");
 static_assert(!uzu::scores_output<to_square, drops<scalar>, double, scalar>, "nor here");
 static_assert(!uzu::scores_output<to_square, lag_and_speed<scalar>, double, scalar>, "two outputs");
+
+// It is a class, so another can hold one. Its error may carry something, and is then handed over.
+struct weighted {
+  double weight;
+  constexpr auto operator()(const auto &output, double expected) const {
+    return weight * uzu::squared_error{}(output, expected);
+  }
+};
+
+struct holder {
+  uzu::tuner<lag, 2, weighted> tuner{std::array{1.0, 0.1}, weighted{3.0}, lr = 0.01};
+};
+
+constexpr bool held = [] {
+  auto by = holder{};
+  by.tuner.input(1.0, 0.0);
+  by.tuner.step();
+  by.tuner.update();
+  return near(by.tuner.best().error, 0.03) && near(by.tuner.params()[0], 0.99);
+}();
+static_assert(held, "with its own error and first step");
+
+template <template <class> class System, class Error>
+concept tuner_for = requires { typename uzu::tuner<System, 2, Error>; };
+static_assert(tuner_for<lag, uzu::squared_error>);
+static_assert(!tuner_for<drops, uzu::squared_error>, "its output has no derivatives");
+static_assert(!tuner_for<lag, decltype(to_plain)>, "nor has this error");
 
 }  // namespace
 
