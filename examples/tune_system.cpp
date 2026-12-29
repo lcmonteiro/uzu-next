@@ -27,7 +27,7 @@ class motor {
   explicit motor(const std::array<T, 2> &params) : gain_{params[0]}, rate_{params[1]} {
   }
 
-  void set_input(double voltage) {
+  void input(double voltage) {
     voltage_ = voltage;
   }
 
@@ -35,7 +35,7 @@ class motor {
     speed_ = speed_ + rate_ * (gain_ * voltage_ - speed_);
   }
 
-  auto get_output() const -> T {
+  auto output() const -> T {
     return speed_;
   }
 
@@ -68,9 +68,9 @@ auto record(unsigned seed, std::size_t steps) -> std::vector<sample> {
     if (i % 25 == 0) {
       voltage = between(-1.0, 1.0);
     }
-    real.set_input(voltage);
+    real.input(voltage);
     real.step();
-    out[i] = {voltage, real.get_output() + between(-noise, noise)};
+    out[i] = {voltage, real.output() + between(-noise, noise)};
   }
   return out;
 }

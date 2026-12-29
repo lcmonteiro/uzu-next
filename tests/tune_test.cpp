@@ -17,15 +17,15 @@ template <class T>
 struct lag {
   std::array<T, 2> params;
   T state{};
-  double input{};
+  double given{};
 
-  constexpr void set_input(double value) {
-    input = value;
+  constexpr void input(double value) {
+    given = value;
   }
   constexpr void step() {
-    state = state + params[1] * (params[0] * input - state);
+    state = state + params[1] * (params[0] * given - state);
   }
-  constexpr auto get_output() const -> T {
+  constexpr auto output() const -> T {
     return state;
   }
 };
@@ -43,9 +43,9 @@ constexpr auto record(double first, double then) -> std::array<sample, N> {
   auto real = lag<double>{truth};
   for (std::size_t i = 0; i < N; ++i) {
     out[i].input = i < N / 2 ? first : then;
-    real.set_input(out[i].input);
+    real.input(out[i].input);
     real.step();
-    out[i].expected = real.get_output();
+    out[i].expected = real.output();
   }
   return out;
 }
@@ -99,8 +99,8 @@ static_assert(uzu::tune<lag>(truth, both, iterations = 0).params == truth, "no p
 template <class T>
 struct no_step {
   std::array<T, 2> params;
-  void set_input(double);
-  auto get_output() const -> T;
+  void input(double);
+  auto output() const -> T;
 };
 
 using scalar = dual::number<double, 0, 1>;
@@ -108,9 +108,9 @@ using scalar = dual::number<double, 0, 1>;
 /// @brief Written over `double` alone, so it cannot carry a derivative.
 struct plain_only {
   std::array<double, 2> params;
-  void set_input(double);
+  void input(double);
   void step();
-  auto get_output() const -> double;
+  auto output() const -> double;
 };
 
 static_assert(uzu::steppable<lag<double>, double, 2, double>);

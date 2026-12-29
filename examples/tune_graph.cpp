@@ -98,7 +98,7 @@ class locator {
       : scale_{params[0]}, offset_{params[1]}, beacon_sigma_{trust(params[2])} {
   }
 
-  void set_input(const readings &now) {
+  void input(const readings &now) {
     readings_ = now;
   }
 
@@ -121,7 +121,7 @@ class locator {
     at_ = now.estimation()[0];
   }
 
-  auto get_output() const -> T {
+  auto output() const -> T {
     return at_;
   }
 

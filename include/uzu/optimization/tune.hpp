@@ -6,9 +6,9 @@
 ///     template <class T>                       // the scalar: written T, not double
 ///     struct plant {
 ///       std::array<T, 2> params;
-///       void set_input(double);
+///       void input(double);
 ///       void step();
-///       auto get_output() const -> T;
+///       auto output() const -> T;
 ///     };
 ///
 ///     const auto best = uzu::tune<plant>(std::array{1.0, 0.1}, recordings);
@@ -38,9 +38,9 @@ namespace uzu {
 template <class System, class T, std::size_t P, class Input>
 concept steppable = requires(System system, const std::array<T, P> &params, const Input &input) {
   System{params};
-  system.set_input(input);
+  system.input(input);
   system.step();
-  { system.get_output() } -> dual::convertible_to<T>;
+  { system.output() } -> dual::convertible_to<T>;
 };
 
 /// @brief Whether @p R is a range of recordings, rather than one: whether its elements are ranges.
@@ -71,10 +71,10 @@ constexpr auto replay_error(const std::array<T, P> &params, const Recordings &re
     for (const auto &[input, expected] : recording) {
       static_assert(
           steppable<System<T>, T, P, decltype(input)>,
-          "the system must be built from its parameters, and have set_input, step and get_output");
-      system.set_input(input);
+          "the system must be built from its parameters, and have input, step and output");
+      system.input(input);
       system.step();
-      const T off = system.get_output() - expected;
+      const T off = system.output() - expected;
       total += off * off;
       ++count;
     }
