@@ -1,5 +1,6 @@
-/// `uzu::tune`: it recovers the parameters a system was recorded with, from recordings of
-/// different lengths; it never returns worse than the guess; and what cannot be stepped is told.
+/// `uzu::tune` and `uzu::tuner`: they recover the parameters a system was recorded with, from
+/// recordings of different lengths; it never returns worse than the guess; and what cannot be
+/// stepped is told.
 
 #include <array>
 #include <cstddef>
@@ -128,7 +129,6 @@ static_assert(!uzu::steppable<no_step<double>, double, 2, double>, "it has no st
 static_assert(!uzu::steppable<lag<double>, double, 3, double>, "three parameters for two");
 static_assert(!uzu::steppable<lag<double>, double, 2, const char *>, "an input it does not take");
 static_assert(!uzu::steppable<plain_only, scalar, 2, double>, "its scalar is not the tuner's");
-static_assert(!uzu::steppable<drops<scalar>, scalar, 2, double>, "a double has no derivatives");
 
 // ---- and is turned away at the call -----------------------------------------------------------
 
@@ -155,6 +155,77 @@ static_assert(!tunes<lag, 3, one>, "three parameters for two");
 static_assert(!tunes<lag, 2, std::array<labelled, 8>>, "an input it does not take");
 static_assert(!tunes<drops, 2, one> && scored<drops, 2, one>, "it can be replayed, not tuned");
 static_assert(!scored<no_step, 2, one>, "replay_error asks the same");
+
+// ---- a tuner, stepped by hand -----------------------------------------------------------------
+
+/// @brief The lag, and how fast it moves: two outputs.
+template <class T>
+struct lag_and_speed : lag<T> {
+  explicit constexpr lag_and_speed(const std::array<T, 2> &by) : lag<T>{by} {
+  }
+  constexpr void step() {
+    const T before = this->state;
+    lag<T>::step();
+    speed = this->state - before;
+  }
+  constexpr auto output() const -> std::array<T, 2> {
+    return {this->state, speed};
+  }
+  T speed{};
+};
+
+constexpr auto by_hand = [] {
+  auto tuner = uzu::tuner<lag>(std::array{1.0, 0.1}, uzu::squared_error{});
+  for (int pass = 0; pass < 200; ++pass) {
+    for (const auto &[input, expected] : long_run) {
+      tuner.input(input, expected);
+      tuner.step();
+    }
+    tuner.update();
+  }
+  return tuner.best();
+}();
+static_assert(by_hand.params == from_one.params, "tune is this loop");
+
+constexpr auto from_two_outputs = [] {
+  constexpr auto square = uzu::squared_error{};
+  auto tuner = uzu::tuner<lag_and_speed, std::array<double, 2>>(
+      std::array{1.0, 0.1}, [=](const auto &output, const auto &expected) {
+        return square(output[0], expected[0]) + square(output[1], expected[1]);
+      });
+  for (int pass = 0; pass < 200; ++pass) {
+    double before = 0;
+    for (const auto &[input, expected] : short_run) {
+      tuner.input(input, {expected, expected - before});
+      before = expected;
+      tuner.step();
+    }
+    tuner.update();
+  }
+  return tuner.best().params;
+}();
+static_assert(near(from_two_outputs[0], truth[0]) && near(from_two_outputs[1], truth[1]));
+
+constexpr bool update_moves_and_restarts = [] {
+  auto tuner = uzu::tuner<lag>(std::array{1.0, 0.1}, uzu::squared_error{});
+  tuner.update();
+  const bool untouched = tuner.params() == std::array{1.0, 0.1};
+  tuner.input(1.0, 0.0);
+  tuner.step();
+  const bool stepped = tuner.output().value() == 0.1;
+  tuner.update();
+  const bool moved = tuner.params()[0] < 1.0 && tuner.params()[1] < 0.1;
+  const bool scored = near(tuner.best().error, 0.01) && tuner.best().params[0] == 1.0;
+  return untouched && stepped && moved && scored && tuner.output().value() == 0.0;
+}();
+static_assert(update_moves_and_restarts);
+
+constexpr auto to_plain = [](const auto &, double) { return 0.0; };
+using to_square = uzu::squared_error;
+static_assert(uzu::scores_output<to_square, lag<scalar>, double, scalar>);
+static_assert(!uzu::scores_output<decltype(to_plain), lag<scalar>, double, scalar>, "no slope");
+static_assert(!uzu::scores_output<to_square, drops<scalar>, double, scalar>, "nor here");
+static_assert(!uzu::scores_output<to_square, lag_and_speed<scalar>, double, scalar>, "two outputs");
 
 }  // namespace
 
