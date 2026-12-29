@@ -11,7 +11,7 @@
 ///       auto output() const -> T;
 ///     };
 ///
-///     auto tuner = uzu::tuner<plant, 2>{std::array{1.0, 0.1}};
+///     auto tuner = uzu::tuner<plant>{std::array{1.0, 0.1}};
 ///
 ///     for (int pass = 0; pass < 200; ++pass) {
 ///       for (const auto &[in, expected] : recording) {
@@ -77,9 +77,22 @@ struct squared_error {
   }
 };
 
-/// @brief The scalar a tuner works in: it carries a derivative by each of @p P parameters.
-template <std::size_t P>
-using tuning_scalar = decltype(dual::zero<double, P>());
+/// @brief How many parameters @p System has: the `N` whose `std::array<double, N>` it is built
+/// from, or 0 if there is none up to 64.
+template <template <class> class System, std::size_t N = 1>
+consteval auto parameter_count() -> std::size_t {
+  if constexpr (std::is_constructible_v<System<double>, const std::array<double, N> &>) {
+    return N;
+  } else if constexpr (N < 64) {
+    return parameter_count<System, N + 1>();
+  } else {
+    return 0;
+  }
+}
+
+/// @brief The scalar a tuner works in: it carries a derivative by each parameter of @p System.
+template <template <class> class System>
+using tuning_scalar = decltype(dual::zero<double, parameter_count<System>()>());
 
 /// @brief What a tuner found.
 template <std::size_t P>
@@ -97,18 +110,20 @@ struct tuned {
 /// It walks downhill from the guess, and can stop in the wrong valley: if the error stays large,
 /// start from elsewhere. A guess that makes the system blow up gives a `nan` error, and stays where
 /// it is. A parameter that must stay in a range is read through `uzu::bounded` inside the system.
-/// @tparam System The system, over whatever scalar it is given.
-/// @tparam P How many parameters it has.
+/// @tparam System The system, over whatever scalar it is given. How many parameters it has is read
+/// from what it is built from.
 /// @tparam Error What an output costs, zero or more: called at every step with the output and what
 /// was expected. The output may be anything it can score.
 /// @tparam Expected What is said to be expected of a step.
-template <
-    template <class> class System, std::size_t P, class Error = squared_error,
-    class Expected = double>
-  requires scores_output<Error, System<tuning_scalar<P>>, Expected, tuning_scalar<P>>
+template <template <class> class System, class Error = squared_error, class Expected = double>
+  requires(parameter_count<System>() > 0) &&
+          scores_output<Error, System<tuning_scalar<System>>, Expected, tuning_scalar<System>>
 class tuner {
  public:
-  using scalar = tuning_scalar<P>;
+  /// @brief How many parameters the system has.
+  static constexpr std::size_t P = parameter_count<System>();
+
+  using scalar = tuning_scalar<System>;
 
   /// @brief Starts from @p guess.
   /// @param args `lr`, the first step of every parameter in its own units, 0.1 unless given.

@@ -178,7 +178,7 @@ void replay(auto &tuner, const std::vector<sample> &recording) {
 /// @brief How far off these parameters are, typically, on a recording. Nothing is learnt from it.
 auto typical_error(const std::array<double, 3> &params, const std::vector<sample> &recording)
     -> double {
-  auto tuner = uzu::tuner<locator, 3>{params};
+  auto tuner = uzu::tuner<locator>{params};
   replay(tuner, recording);
   tuner.update();
   return std::sqrt(tuner.best().error);
@@ -193,7 +193,7 @@ auto main() -> int {
   // Trust the wheels as they are, the beacon as it is, and both alike.
   const auto guess = std::array{1.0, 0.0, trust.inverse(1.0)};
 
-  auto tuner = uzu::tuner<locator, 3>{guess};
+  auto tuner = uzu::tuner<locator>{guess};
   for (int pass = 0; pass < 100; ++pass) {
     for (const auto &recording : drives) {
       replay(tuner, recording);

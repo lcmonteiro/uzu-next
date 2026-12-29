@@ -85,7 +85,7 @@ struct capped {
 /// @brief The parameters that suit a recording best, by the error @p Error.
 template <class Error>
 auto tuned(const std::array<double, 2> &guess, const std::vector<sample> &recording) {
-  auto tuner = uzu::tuner<motor, 2, Error>{guess};
+  auto tuner = uzu::tuner<motor, Error>{guess};
   for (int pass = 0; pass < 200; ++pass) {
     for (const auto &[voltage, speed] : recording) {
       tuner.input(voltage, speed);

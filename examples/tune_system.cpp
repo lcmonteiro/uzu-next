@@ -87,7 +87,7 @@ void replay(auto &tuner, const std::vector<sample> &recording) {
 /// @brief How far off these parameters are, typically, on a recording. Nothing is learnt from it.
 auto typical_error(const std::array<double, 2> &params, const std::vector<sample> &recording)
     -> double {
-  auto tuner = uzu::tuner<motor, 2>{params};
+  auto tuner = uzu::tuner<motor>{params};
   replay(tuner, recording);
   tuner.update();
   return std::sqrt(tuner.best().error);
@@ -101,7 +101,7 @@ auto main() -> int {
 
   const auto guess = std::array{1.0, 0.1};
 
-  auto tuner = uzu::tuner<motor, 2>{guess};
+  auto tuner = uzu::tuner<motor>{guess};
   for (int pass = 0; pass < 200; ++pass) {
     for (const auto &recording : recordings) {
       replay(tuner, recording);

@@ -77,7 +77,7 @@ constexpr void learn(auto &tuner, runs recordings, int passes) {
 }
 
 constexpr auto tuned(std::array<double, 2> guess, runs recordings, int passes, double first) {
-  auto tuner = uzu::tuner<lag, 2>(guess, lr = first);
+  auto tuner = uzu::tuner<lag>(guess, lr = first);
   learn(tuner, recordings, passes);
   return tuner.best();
 }
@@ -94,7 +94,7 @@ static_assert(near(tuned({1.0, 0.1}, one, 200, 0.1).params[1], truth[1]), "from 
 /// @brief The sign of what the first update does to parameter @p I: against the slope.
 template <std::size_t I>
 constexpr auto steps_down(std::array<double, 2> from) -> bool {
-  auto tuner = uzu::tuner<lag, 2>(from);
+  auto tuner = uzu::tuner<lag>(from);
   learn(tuner, both, 1);
   auto up = from;
   auto down = from;
@@ -171,7 +171,7 @@ constexpr auto both_squared = [](const auto &output, const auto &expected) {
 };
 
 constexpr auto from_two_outputs = [] {
-  auto tuner = uzu::tuner<lag_and_speed, 2, decltype(both_squared), std::array<double, 2>>(
+  auto tuner = uzu::tuner<lag_and_speed, decltype(both_squared), std::array<double, 2>>(
       std::array{1.0, 0.1});
   for (int pass = 0; pass < 200; ++pass) {
     double before = 0;
@@ -187,7 +187,7 @@ constexpr auto from_two_outputs = [] {
 static_assert(near(from_two_outputs[0], truth[0]) && near(from_two_outputs[1], truth[1]));
 
 constexpr bool update_moves_and_restarts = [] {
-  auto tuner = uzu::tuner<lag, 2>(std::array{1.0, 0.1});
+  auto tuner = uzu::tuner<lag>(std::array{1.0, 0.1});
   tuner.update();
   const bool untouched = tuner.params() == std::array{1.0, 0.1};
   tuner.input(1.0, 0.0);
@@ -216,7 +216,7 @@ struct weighted {
 };
 
 struct holder {
-  uzu::tuner<lag, 2, weighted> tuner{std::array{1.0, 0.1}, weighted{3.0}, lr = 0.01};
+  uzu::tuner<lag, weighted> tuner{std::array{1.0, 0.1}, weighted{3.0}, lr = 0.01};
 };
 
 constexpr bool held = [] {
@@ -229,16 +229,29 @@ constexpr bool held = [] {
 static_assert(held, "with its own error and first step");
 
 template <template <class> class System, class Error>
-concept tuner_for = requires { typename uzu::tuner<System, 2, Error>; };
+concept tuner_for = requires { typename uzu::tuner<System, Error>; };
 static_assert(tuner_for<lag, uzu::squared_error>);
 static_assert(!tuner_for<drops, uzu::squared_error>, "its output has no derivatives");
 static_assert(!tuner_for<lag, decltype(to_plain)>, "nor has this error");
 
+/// @brief Built from something other than an array of parameters.
+template <class T>
+struct no_params {
+  explicit no_params(const char *);
+  void input(double);
+  void step();
+  auto output() const -> T;
+};
+static_assert(uzu::parameter_count<lag>() == 2, "from an aggregate");
+static_assert(uzu::parameter_count<lag_and_speed>() == 2, "and from a constructor");
+static_assert(uzu::parameter_count<no_params>() == 0);
+static_assert(!tuner_for<no_params, uzu::squared_error>, "nothing to tune");
+
 template <class Tuner, class Input>
 concept takes = requires(Tuner &tuner, const Input &input) { tuner.input(input, 0.0); };
-static_assert(takes<uzu::tuner<lag, 2>, double>);
-static_assert(!takes<uzu::tuner<lag, 2>, const char *>, "not an input of the system's");
-static_assert(!takes<uzu::tuner<no_step, 2>, double>, "it has no step");
+static_assert(takes<uzu::tuner<lag>, double>);
+static_assert(!takes<uzu::tuner<lag>, const char *>, "not an input of the system's");
+static_assert(!takes<uzu::tuner<no_step>, double>, "it has no step");
 
 }  // namespace
 
