@@ -1,12 +1,11 @@
 /// ===============================================================================================
 /// @file
 ///
-/// @brief Tuning a system step by step, with an error of one's own.
+/// @brief Tuning a system with an error of one's own.
 ///
 /// The motor of `tune_system.cpp`, but its speed sensor now and then reads something absurd. The
-/// squared error `uzu::tune` minimises is pulled far off by those. `uzu::tuner` is used as the
-/// motor itself is - `input`, `step`, `output` - and is told what an error costs, so here a reading
-/// that is far out costs no more for being further.
+/// squared error, which `uzu::tuner` uses unless told otherwise, is pulled far off by those. Here
+/// it is given one in which a reading that is far out costs no more for being further.
 /// ===============================================================================================
 
 #include <array>
@@ -83,14 +82,10 @@ struct capped {
   }
 };
 
-}  // namespace
-
-auto main() -> int {
-  const auto recording = record(1, 500);
-  const auto guess = std::array{1.0, 0.1};
-
-  auto tuner = uzu::tuner<motor, 2, capped>{guess};
-
+/// @brief The parameters that suit a recording best, by the error @p Error.
+template <class Error>
+auto tuned(const std::array<double, 2> &guess, const std::vector<sample> &recording) {
+  auto tuner = uzu::tuner<motor, 2, Error>{guess};
   for (int pass = 0; pass < 200; ++pass) {
     for (const auto &[voltage, speed] : recording) {
       tuner.input(voltage, speed);
@@ -98,9 +93,17 @@ auto main() -> int {
     }
     tuner.update();
   }
+  return tuner.best().params;
+}
 
-  const auto squared = uzu::tune<motor>(guess, recording).params;
-  const auto robust = tuner.best().params;
+}  // namespace
+
+auto main() -> int {
+  const auto recording = record(1, 500);
+  const auto guess = std::array{1.0, 0.1};
+
+  const auto squared = tuned<uzu::squared_error>(guess, recording);
+  const auto robust = tuned<capped>(guess, recording);
   std::printf("              gain   rate\n");
   std::printf("true          %.3f  %.3f\n", truth[0], truth[1]);
   std::printf("squared error %.3f  %.3f\n", squared[0], squared[1]);

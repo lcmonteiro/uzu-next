@@ -11,32 +11,25 @@
 ///       auto output() const -> T;
 ///     };
 ///
-///     const auto best = uzu::tune<plant>(std::array{1.0, 0.1}, recordings);
-///
-/// A recording is any range of `{input, expected output}` pairs, one per step, and may be of any
-/// length. `recordings` is one of those, or any range of them.
-///
-/// To write the loop yourself, or to say what an error is, there is `uzu::tuner`: it is used as the
-/// system is, and `update` moves the parameters.
-///
-///     auto tuner = uzu::tuner<plant, 2>{guess};
+///     auto tuner = uzu::tuner<plant, 2>{std::array{1.0, 0.1}};
 ///
 ///     for (int pass = 0; pass < 200; ++pass) {
-///       for (const auto &[in, out] : recording) {
-///         tuner.input(in, out);
+///       for (const auto &[in, expected] : recording) {
+///         tuner.input(in, expected);
 ///         tuner.step();
 ///       }
 ///       tuner.update();
 ///     }
 ///     tuner.best().params;
+///
+/// It is used as the system is, except that `input` also takes what is expected of the step.
 /// ===============================================================================================
-#ifndef UZU_OPTIMIZATION_TUNE_HPP
-#define UZU_OPTIMIZATION_TUNE_HPP
+#ifndef UZU_OPTIMIZATION_TUNER_HPP
+#define UZU_OPTIMIZATION_TUNER_HPP
 
 #include <array>
 #include <concepts>
 #include <cstddef>
-#include <iterator>
 #include <limits>
 #include <optional>
 #include <type_traits>
@@ -73,7 +66,8 @@ concept scores_output =
       requires std::same_as<std::remove_cvref_t<decltype(error(system.output(), expected))>, T>;
     };
 
-/// @brief The square of how far an output is from the expected one: what `tune` minimises.
+/// @brief The square of how far an output is from the expected one: what a tuner minimises
+/// unless given another.
 struct squared_error {
   template <class Output, class Expected>
     requires dual::is_number_like_v<Output>
@@ -83,34 +77,11 @@ struct squared_error {
   }
 };
 
-/// @brief Whether @p R is a range of recordings, rather than one: whether its elements are ranges.
-template <class R>
-concept several_recordings = requires(const R &recordings) { std::begin(*std::begin(recordings)); };
-
-namespace impl {
-/// @brief The input of the first sample of @p recordings. Never called: only its type is read.
-template <class Recordings>
-constexpr auto first_input(const Recordings &recordings) {
-  if constexpr (several_recordings<Recordings>) {
-    return first_input(*std::begin(recordings));
-  } else {
-    const auto &[input, expected] = *std::begin(recordings);
-    return input;
-  }
-}
-}  // namespace impl
-
-/// @brief Whether @p System, over the scalar @p T, can be stepped through @p Recordings.
-template <template <class> class System, class T, std::size_t P, class Recordings>
-concept replays =
-    steppable<System<T>, T, P, decltype(impl::first_input(std::declval<const Recordings &>()))> &&
-    scores_output<squared_error, System<T>, double, T>;
-
-/// @brief The scalar `tune` works in: it carries a derivative by each of @p P parameters.
+/// @brief The scalar a tuner works in: it carries a derivative by each of @p P parameters.
 template <std::size_t P>
 using tuning_scalar = decltype(dual::zero<double, P>());
 
-/// @brief What `tune` found.
+/// @brief What a tuner found.
 template <std::size_t P>
 struct tuned {
   std::array<double, P> params;  ///< the best parameters tried
@@ -120,7 +91,12 @@ struct tuned {
 /// @brief Tunes a @p System stepped by hand: `input`, `step` and `output` as the system has them,
 /// and `update` to move the parameters once a pass over the recordings is done.
 ///
-/// It adds up what each step costs, until `update` learns from it.
+/// It adds up what each step costs over dual numbers, so that one pass gives the cost's derivative
+/// by each parameter, and `rprop` takes the step.
+///
+/// It walks downhill from the guess, and can stop in the wrong valley: if the error stays large,
+/// start from elsewhere. A guess that makes the system blow up gives a `nan` error, and stays where
+/// it is. A parameter that must stay in a range is read through `uzu::bounded` inside the system.
 /// @tparam System The system, over whatever scalar it is given.
 /// @tparam P How many parameters it has.
 /// @tparam Error What an output costs, zero or more: called at every step with the output and what
@@ -229,88 +205,6 @@ class tuner {
   std::size_t steps_ = 0;
 };
 
-/// @brief How far a system with these parameters is from what was recorded: the mean, over every
-/// sample, of the squared difference. Each recording is replayed by a new system.
-///
-/// `tune` minimises this. Call it with the tuned parameters and recordings they were not tuned
-/// on to see whether they hold there.
-/// @param params The parameters, plain or dual.
-/// @param recordings One, or a range of them, with at least one sample in all.
-template <template <class> class System, class T, std::size_t P, class Recordings>
-  requires replays<System, T, P, Recordings>
-constexpr auto replay_error(const std::array<T, P> &params, const Recordings &recordings) -> T {
-  auto total = T{};
-  std::size_t count = 0;
-
-  const auto replay = [&](const auto &recording) {
-    auto system = System<T>(params);
-    for (const auto &[input, expected] : recording) {
-      system.input(input);
-      system.step();
-      total += squared_error{}(system.output(), expected);
-      ++count;
-    }
-  };
-
-  if constexpr (several_recordings<Recordings>) {
-    for (const auto &recording : recordings) {
-      replay(recording);
-    }
-  } else {
-    replay(recordings);
-  }
-
-  return total * (1.0 / static_cast<double>(count));
-}
-
-/// @brief The parameters that bring @p System closest to @p recordings, searching from @p guess.
-///
-/// Every pass replays every recording, over dual numbers, so one pass gives the error's derivative
-/// by each parameter; `rprop` takes the step. What is returned is the best that was tried, not the
-/// last, so it is never worse than the guess.
-///
-/// It walks downhill from the guess, and can stop in the wrong valley: if the error stays large,
-/// start from elsewhere. A guess that makes the system blow up gives a `nan` error, and is returned
-/// as it was. A parameter that must stay in a range is read through `uzu::bounded`
-/// inside the system.
-/// @param args `iterations`, how many passes, 200 unless given; and `lr`, the first step of every
-/// parameter in its own units, 0.1 unless given.
-template <
-    template <class> class System, std::size_t P, class Recordings, impl::keyword_argument... Args>
-  requires replays<System, double, P, Recordings> &&
-               replays<System, tuning_scalar<P>, P, Recordings>
-constexpr auto tune(
-    const std::array<double, P> &guess, const Recordings &recordings,
-    const Args &...args) -> tuned<P> {
-  impl::keyword_set<impl::iterations_tag, impl::lr_tag>::check<Args...>();
-  const auto passes = impl::find_one<impl::iterations_tag>(200, args...);
-  const auto first_step = impl::find_one<impl::lr_tag>(0.1, args...);
-
-  auto tuner = uzu::tuner<System, P>(guess, lr = first_step);
-
-  const auto replay = [&](const auto &recording) {
-    tuner.restart();
-    for (const auto &[input, expected] : recording) {
-      tuner.input(input, expected);
-      tuner.step();
-    }
-  };
-
-  for (auto pass = decltype(passes){0}; pass < passes; ++pass) {
-    if constexpr (several_recordings<Recordings>) {
-      for (const auto &recording : recordings) {
-        replay(recording);
-      }
-    } else {
-      replay(recordings);
-    }
-    tuner.update();
-  }
-
-  const auto &params = tuner.best().params;
-  return {params, replay_error<System>(params, recordings)};
-}
-
 }  // namespace uzu
 
-#endif  // UZU_OPTIMIZATION_TUNE_HPP
+#endif  // UZU_OPTIMIZATION_TUNER_HPP

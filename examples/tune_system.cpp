@@ -4,7 +4,7 @@
 /// @brief Tuning a system that is only ever given an input, stepped and read.
 ///
 /// A motor is told a voltage and answers with a speed, a step at a time. It was recorded: the
-/// voltage it was given at every step, and the speed a noisy sensor read. `uzu::tune` finds the
+/// voltage it was given at every step, and the speed a noisy sensor read. `uzu::tuner` finds the
 /// gain and the rate that make the model answer as the motor did, and a recording it did not
 /// learn from says whether they hold.
 /// ===============================================================================================
@@ -75,6 +75,24 @@ auto record(unsigned seed, std::size_t steps) -> std::vector<sample> {
   return out;
 }
 
+/// @brief Has the tuner step through a whole recording, from the start.
+void replay(auto &tuner, const std::vector<sample> &recording) {
+  tuner.restart();
+  for (const auto &[voltage, speed] : recording) {
+    tuner.input(voltage, speed);
+    tuner.step();
+  }
+}
+
+/// @brief How far off these parameters are, typically, on a recording. Nothing is learnt from it.
+auto typical_error(const std::array<double, 2> &params, const std::vector<sample> &recording)
+    -> double {
+  auto tuner = uzu::tuner<motor, 2>{params};
+  replay(tuner, recording);
+  tuner.update();
+  return std::sqrt(tuner.best().error);
+}
+
 }  // namespace
 
 auto main() -> int {
@@ -82,10 +100,18 @@ auto main() -> int {
   const auto unseen = record(4, 1000);
 
   const auto guess = std::array{1.0, 0.1};
-  const auto best = uzu::tune<motor>(guess, recordings);
 
-  const double before = std::sqrt(uzu::replay_error<motor>(guess, unseen));
-  const double after = std::sqrt(uzu::replay_error<motor>(best.params, unseen));
+  auto tuner = uzu::tuner<motor, 2>{guess};
+  for (int pass = 0; pass < 200; ++pass) {
+    for (const auto &recording : recordings) {
+      replay(tuner, recording);
+    }
+    tuner.update();
+  }
+  const auto best = tuner.best();
+
+  const double before = typical_error(guess, unseen);
+  const double after = typical_error(best.params, unseen);
   std::printf(
       "tuned gain %.3f (true %.3f), rate %.3f (true %.3f)\n",
       best.params[0],

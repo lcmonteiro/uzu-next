@@ -12,7 +12,7 @@
 ///            moved  (before, now) the wheels, times their scale
 ///            seen   (now)         the beacon, less its offset
 ///
-/// The scale, the offset and how far to trust the beacon are unknown. `uzu::tune` learns them from
+/// The scale, the offset and how far to trust the beacon are unknown. `uzu::tuner` learns them from
 /// drives whose true path was recorded. It needs nothing for the graph inside: the graph works over
 /// whatever scalar the system is given, and over dual numbers its fit carries the derivatives.
 /// ===============================================================================================
@@ -166,6 +166,24 @@ auto drive(unsigned seed, std::size_t steps) -> std::vector<sample> {
   return out;
 }
 
+/// @brief Has the tuner step through a whole recording, from the start.
+void replay(auto &tuner, const std::vector<sample> &recording) {
+  tuner.restart();
+  for (const auto &[sensors, truth] : recording) {
+    tuner.input(sensors, truth);
+    tuner.step();
+  }
+}
+
+/// @brief How far off these parameters are, typically, on a recording. Nothing is learnt from it.
+auto typical_error(const std::array<double, 3> &params, const std::vector<sample> &recording)
+    -> double {
+  auto tuner = uzu::tuner<locator, 3>{params};
+  replay(tuner, recording);
+  tuner.update();
+  return std::sqrt(tuner.best().error);
+}
+
 }  // namespace
 
 auto main() -> int {
@@ -174,14 +192,22 @@ auto main() -> int {
 
   // Trust the wheels as they are, the beacon as it is, and both alike.
   const auto guess = std::array{1.0, 0.0, trust.inverse(1.0)};
-  const auto best = uzu::tune<locator>(guess, drives, iterations = 100);
+
+  auto tuner = uzu::tuner<locator, 3>{guess};
+  for (int pass = 0; pass < 100; ++pass) {
+    for (const auto &recording : drives) {
+      replay(tuner, recording);
+    }
+    tuner.update();
+  }
+  const auto best = tuner.best();
 
   std::printf("wheel scale    %.3f (true %.3f)\n", best.params[0], true_scale);
   std::printf("beacon offset  %.3f (true %.3f)\n", best.params[1], true_offset);
   std::printf("beacon sigma   %.2f times the wheels'\n", trust(best.params[2]));
 
-  const double before = std::sqrt(uzu::replay_error<locator>(guess, unseen));
-  const double after = std::sqrt(uzu::replay_error<locator>(best.params, unseen));
+  const double before = typical_error(guess, unseen);
+  const double after = typical_error(best.params, unseen);
   std::printf("a drive not learnt from: %.3f off before, %.3f after\n", before, after);
 
   const bool found = std::fabs(best.params[0] - true_scale) < 0.03 &&

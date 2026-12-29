@@ -1,6 +1,6 @@
-/// `uzu::tune` and `uzu::tuner`: they recover the parameters a system was recorded with, from
-/// recordings of different lengths; it never returns worse than the guess; and what cannot be
-/// stepped is told.
+/// `uzu::tuner`: it recovers the parameters a system was recorded with, from recordings of
+/// different lengths; its best is never worse than the guess; and what cannot be stepped, or learnt
+/// from, is rejected.
 
 #include <array>
 #include <cstddef>
@@ -10,7 +10,6 @@
 
 namespace {
 
-using uzu::iterations;
 using uzu::lr;
 
 /// @brief A first-order lag: a gain, and how much of the way it goes each step.
@@ -53,7 +52,6 @@ constexpr auto record(double first, double then) -> std::array<sample, N> {
 
 constexpr auto short_run = record<8>(1.0, -0.5);
 constexpr auto long_run = record<14>(-1.0, 2.0);
-constexpr auto both = std::array<std::span<const sample>, 2>{short_run, long_run};
 
 constexpr auto near(double a, double b) -> bool {
   return a - b < 1e-6 && b - a < 1e-6;
@@ -61,39 +59,58 @@ constexpr auto near(double a, double b) -> bool {
 
 // ---- what it finds ----------------------------------------------------------------------------
 
-static_assert(uzu::replay_error<lag>(truth, both) == 0.0, "the truth reproduces its recordings");
+using runs = std::span<const std::span<const sample>>;
+constexpr auto both = std::array<std::span<const sample>, 2>{short_run, long_run};
+constexpr auto one = std::array<std::span<const sample>, 1>{long_run};
 
-constexpr auto found = uzu::tune<lag>(std::array{1.0, 0.1}, both);
+constexpr void learn(auto &tuner, runs recordings, int passes) {
+  for (int pass = 0; pass < passes; ++pass) {
+    for (const auto &recording : recordings) {
+      tuner.restart();
+      for (const auto &[input, expected] : recording) {
+        tuner.input(input, expected);
+        tuner.step();
+      }
+    }
+    tuner.update();
+  }
+}
+
+constexpr auto tuned(std::array<double, 2> guess, runs recordings, int passes, double first) {
+  auto tuner = uzu::tuner<lag, 2>(guess, lr = first);
+  learn(tuner, recordings, passes);
+  return tuner.best();
+}
+
+constexpr auto found = tuned({1.0, 0.1}, both, 200, 0.1);
 static_assert(near(found.params[0], truth[0]) && near(found.params[1], truth[1]), "recovered");
-static_assert(found.error == uzu::replay_error<lag>(found.params, both), "the error is theirs");
+static_assert(tuned(truth, both, 1, 0.1).error == 0.0, "the truth reproduces its recordings");
+static_assert(tuned(found.params, both, 1, 0.1).error == found.error, "the error is theirs");
+static_assert(near(tuned({4.0, 0.6}, both, 200, 0.1).params[0], truth[0]), "from the other side");
+static_assert(near(tuned({1.0, 0.1}, one, 200, 0.1).params[1], truth[1]), "from one recording");
 
-constexpr auto from_above = uzu::tune<lag>(std::array{4.0, 0.6}, both);
-static_assert(near(from_above.params[0], truth[0]), "from the other side too");
+// ---- the way it steps -------------------------------------------------------------------------
 
-constexpr auto from_one = uzu::tune<lag>(std::array{1.0, 0.1}, long_run);
-static_assert(near(from_one.params[1], truth[1]), "one recording, given as it is");
-
-// ---- the derivative it steps along ------------------------------------------------------------
-
-constexpr bool derivatives_agree = [] {
-  using scalar = dual::number<double, 0, 1>;
-  const auto at = uzu::replay_error<lag>(
-      std::array{dual::variable<scalar, 0>(1.0), dual::variable<scalar, 1>(0.1)}, both);
-  constexpr double h = 1e-6;
-  const auto slope = [](std::array<double, 2> up, std::array<double, 2> down) {
-    return (uzu::replay_error<lag>(up, both) - uzu::replay_error<lag>(down, both)) / (2 * h);
-  };
-  return near(at.dvalue<0>(), slope({1.0 + h, 0.1}, {1.0 - h, 0.1})) &&
-         near(at.dvalue<1>(), slope({1.0, 0.1 + h}, {1.0, 0.1 - h}));
-}();
-static_assert(derivatives_agree, "against a central difference");
+/// @brief The sign of what the first update does to parameter @p I: against the slope.
+template <std::size_t I>
+constexpr auto steps_down(std::array<double, 2> from) -> bool {
+  auto tuner = uzu::tuner<lag, 2>(from);
+  learn(tuner, both, 1);
+  auto up = from;
+  auto down = from;
+  up[I] += 1e-6;
+  down[I] -= 1e-6;
+  const bool rises = tuned(up, both, 1, 0.1).error > tuned(down, both, 1, 0.1).error;
+  return rises == (tuner.params()[I] < from[I]);
+}
+static_assert(steps_down<0>({1.0, 0.1}) && steps_down<1>({1.0, 0.1}));
+static_assert(steps_down<0>({4.0, 0.6}) && steps_down<1>({4.0, 0.6}));
 
 // ---- never worse than the guess ---------------------------------------------------------------
 
 // A first step this long overshoots, and one pass is not enough to come back from it.
-constexpr auto thrown = uzu::tune<lag>(std::array{1.9, 0.3}, both, iterations = 2, lr = 5.0);
-static_assert(thrown.params[0] == 1.9 && thrown.params[1] == 0.3, "the guess, if nothing beat it");
-static_assert(uzu::tune<lag>(truth, both, iterations = 0).params == truth, "no passes, no change");
+static_assert(tuned({1.9, 0.3}, both, 2, 5.0).params == std::array{1.9, 0.3}, "nothing beat it");
+static_assert(tuned(truth, both, 0, 0.1).params == truth, "no passes, no change");
 
 // ---- what counts as a system ------------------------------------------------------------------
 
@@ -130,33 +147,7 @@ static_assert(!uzu::steppable<lag<double>, double, 3, double>, "three parameters
 static_assert(!uzu::steppable<lag<double>, double, 2, const char *>, "an input it does not take");
 static_assert(!uzu::steppable<plain_only, scalar, 2, double>, "its scalar is not the tuner's");
 
-// ---- and is turned away at the call -----------------------------------------------------------
-
-template <template <class> class System, std::size_t P, class Recordings>
-concept tunes = requires(const std::array<double, P> &guess, const Recordings &recordings) {
-  uzu::tune<System>(guess, recordings);
-};
-
-template <template <class> class System, std::size_t P, class Recordings>
-concept scored = requires(const std::array<double, P> &params, const Recordings &recordings) {
-  uzu::replay_error<System>(params, recordings);
-};
-
-struct labelled {
-  const char *input;
-  double expected;
-};
-
-using one = std::array<sample, 8>;
-using several = std::array<std::span<const sample>, 2>;
-static_assert(tunes<lag, 2, one> && tunes<lag, 2, several>);
-static_assert(!tunes<no_step, 2, one> && !tunes<no_step, 2, several>, "it has no step");
-static_assert(!tunes<lag, 3, one>, "three parameters for two");
-static_assert(!tunes<lag, 2, std::array<labelled, 8>>, "an input it does not take");
-static_assert(!tunes<drops, 2, one> && scored<drops, 2, one>, "it can be replayed, not tuned");
-static_assert(!scored<no_step, 2, one>, "replay_error asks the same");
-
-// ---- a tuner, stepped by hand -----------------------------------------------------------------
+// ---- several outputs, and its state -------------------------------------------------------------
 
 /// @brief The lag, and how fast it moves: two outputs.
 template <class T>
@@ -173,19 +164,6 @@ struct lag_and_speed : lag<T> {
   }
   T speed{};
 };
-
-constexpr auto by_hand = [] {
-  auto tuner = uzu::tuner<lag, 2>(std::array{1.0, 0.1});
-  for (int pass = 0; pass < 200; ++pass) {
-    for (const auto &[input, expected] : long_run) {
-      tuner.input(input, expected);
-      tuner.step();
-    }
-    tuner.update();
-  }
-  return tuner.best();
-}();
-static_assert(by_hand.params == from_one.params, "tune is this loop");
 
 constexpr auto both_squared = [](const auto &output, const auto &expected) {
   constexpr auto square = uzu::squared_error{};
@@ -255,6 +233,12 @@ concept tuner_for = requires { typename uzu::tuner<System, 2, Error>; };
 static_assert(tuner_for<lag, uzu::squared_error>);
 static_assert(!tuner_for<drops, uzu::squared_error>, "its output has no derivatives");
 static_assert(!tuner_for<lag, decltype(to_plain)>, "nor has this error");
+
+template <class Tuner, class Input>
+concept takes = requires(Tuner &tuner, const Input &input) { tuner.input(input, 0.0); };
+static_assert(takes<uzu::tuner<lag, 2>, double>);
+static_assert(!takes<uzu::tuner<lag, 2>, const char *>, "not an input of the system's");
+static_assert(!takes<uzu::tuner<no_step, 2>, double>, "it has no step");
 
 }  // namespace
 

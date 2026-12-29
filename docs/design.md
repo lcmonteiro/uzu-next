@@ -26,7 +26,7 @@ include/
       node.hpp                          the node base
       edge.hpp                          the edge base
     kernel.hpp                          the radial kernel
-    tune.hpp                            a system's parameters, from recordings of it
+    tuner.hpp                           a system's parameters, from recordings of it
     algorithm.hpp                       what an algorithm has to supply
     algorithm/
       gradient.hpp                      plain descent
@@ -420,24 +420,25 @@ most starts end elsewhere. Start from several, keep the best, and judge it on un
 
 #### Tuning a system to its recordings
 
-When what is tuned is anything given an input, stepped and read, there is
-`uzu::tune<system>(guess, recordings)`; `examples/tune_system.cpp` is the whole of it. A step may
-fit a graph, as in `examples/tune_graph.cpp`, with `gradient` or `momentum` inside. The system
-is a template over its scalar, so that its output carries the derivative by each parameter.
+When what is tuned is anything given an input, stepped and read, there is the class
+`uzu::tuner<system, 2>`, here for two parameters; `examples/tune_system.cpp` is the whole of it. A
+step may fit a graph, as in `examples/tune_graph.cpp`, with `gradient` or `momentum` inside. The
+system is a template over its scalar, so that its output carries the derivative by each parameter.
+
+The tuner has the system's own `step` and `output`, and its `input` also takes what is expected of
+that step. `update` ends a pass: it moves the parameters and restarts the system. A pass must replay
+the same recordings each time, since `rprop` compares it with the one before; `restart` goes between
+two of them.
 
 It is a loop over `rprop`, not a graph. An edge has as many residuals as its type says, and a
 recording is as long as it is: with one residual per step, 400 steps took 39 s to compile. And the
 kernel stops listening to a residual far beyond its sigma, which is right for a wrong reading and
-wrong for a first guess. So `tune` minimises the plain mean squared difference, and a grossly wrong
-sample in a recording does pull on the result.
+wrong for a first guess. So what it minimises is the mean squared difference, unless it is given
+another error.
 
-`tune` is a loop over the class `uzu::tuner<system, 2, error>`, here for two parameters, which can
-be written out where that error does not suit. The tuner has the system's own `step` and `output`;
-its `input` also takes what is expected of that step, and `error(output, expected)` says what it
-costs. An output may be several numbers, or be judged by `kernel::radial` so that absurd readings
-stop pulling, as in `examples/tune_by_hand.cpp`. `update` ends a pass: it moves the parameters and
-restarts the system. A pass must replay the same recordings each time, since `rprop` compares it
-with the one before; `restart` goes between two of them.
+That error is a third template parameter, called as `error(output, expected)`. An output may then be
+several numbers, or be judged by `kernel::radial` so that absurd readings stop pulling, as in
+`examples/tune_with_outliers.cpp`.
 
 ## What the fit does, per pass
 
