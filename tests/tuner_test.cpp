@@ -192,7 +192,9 @@ static_assert(near(from_two_outputs[0], truth[0]) && near(from_two_outputs[1], t
 constexpr bool update_moves_and_restarts = [] {
   auto tuner = uzu::tuner<lag>(std::array{1.0, 0.1});
   tuner.update();
-  const bool untouched = tuner.params() == std::array{1.0, 0.1};
+  const auto none = tuner.best();
+  const bool untouched = tuner.params() == std::array{1.0, 0.1} && none.params == tuner.params() &&
+                         none.error != none.error;
   tuner.input(1.0, 0.0);
   tuner.step();
   const bool stepped = tuner.output().value() == 0.1;

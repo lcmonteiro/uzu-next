@@ -133,28 +133,30 @@ class tuner {
   static constexpr std::size_t N_PARAMS = System<double>::parameters;
 
   using scalar = tuning_scalar<System>;
+  using params_type = std::array<double, N_PARAMS>;
+  using system_type = System<scalar>;
+  using algorithm_type = rprop::instance<N_PARAMS, double>;
+  using tuned_type = tuned<N_PARAMS>;
 
   /// @brief Starts from @p guess.
   /// @param args `lr`, the first step of every parameter in its own units, 0.1 unless given.
   template <impl::keyword_argument... Args>
-  explicit constexpr tuner(const std::array<double, N_PARAMS> &guess, const Args &...args)
+  explicit constexpr tuner(const params_type &guess, const Args &...args)
       : tuner(guess, Error{}, args...) {
   }
 
-  /// @brief Starts from @p guess, with this @p error.
+  /// @brief Starts from @p guess, with this @p error_fn.
   template <impl::keyword_argument... Args>
-  constexpr tuner(
-      const std::array<double, N_PARAMS> &guess, const Error &error, const Args &...args)
-      : error_{error},
+  constexpr tuner(const params_type &guess, const Error &error_fn, const Args &...args)
+      : error_fn_{error_fn},
         algorithm_{rprop{args...}.template build<N_PARAMS, double>()},
-        params_{guess},
-        best_{guess, std::numeric_limits<double>::quiet_NaN()} {
+        params_{guess} {
     restart();
   }
 
   /// @brief Gives the system its input, and says what it should put out once stepped.
   template <class Input>
-    requires steppable<System<scalar>, scalar, N_PARAMS, Input>
+    requires steppable<system_type, scalar, N_PARAMS, Input>
   constexpr auto input(const Input &given, const Expected &expected) -> void {
     system_->input(given);
     expected_ = expected;
@@ -163,7 +165,7 @@ class tuner {
   /// @brief Steps the system, and adds what its output costs.
   constexpr auto step() -> void {
     system_->step();
-    total_ += error_(system_->output(), expected_);
+    error_ += error_fn_(system_->output(), expected_);
     ++steps_;
   }
 
@@ -182,16 +184,15 @@ class tuner {
       return;
     }
 
-    const auto cost = total_ * (1.0 / static_cast<double>(steps_));
-    if (!tried_ || cost.value() < best_.error) {
-      best_ = {params_, cost.value()};
-      tried_ = true;
+    const auto error = error_ * (1.0 / static_cast<double>(steps_));
+    if (!best_ || error.value() < best_->error) {
+      best_ = tuned_type{params_, error.value()};
     }
 
     for_each_index<N_PARAMS>(
-        [&](auto i) { params_[i] += uzu::step<i>(algorithm_, dual::dvalue<i>(cost)); });
+        [&](auto i) { params_[i] += uzu::step<i>(algorithm_, dual::dvalue<i>(error)); });
 
-    total_ = scalar{};
+    error_ = scalar{};
     steps_ = 0;
     restart();
   }
@@ -207,28 +208,28 @@ class tuner {
   }
 
   /// @brief The parameters the system runs with now.
-  constexpr auto params() const -> const std::array<double, N_PARAMS> & {
+  constexpr auto params() const -> const params_type & {
     return params_;
   }
 
-  /// @brief The best parameters that were tried, and what they cost per step: `nan` before the
-  /// first `update`.
-  constexpr auto best() const -> const tuned<N_PARAMS> & {
-    return best_;
+  /// @brief The best parameters that were tried, and what they cost per step: the guess and
+  /// `nan` before the first `update`.
+  constexpr auto best() const -> tuned_type {
+    return best_.value_or(tuned_type{params_, std::numeric_limits<double>::quiet_NaN()});
   }
 
  private:
-  Error error_;
-  rprop::instance<N_PARAMS, double> algorithm_;
-  std::array<double, N_PARAMS> params_;
-  tuned<N_PARAMS> best_;
-  bool tried_ = false;
+  Error error_fn_;
+  scalar error_{};  ///< what the steps since the last `update` cost, added up
+  std::size_t steps_ = 0;
+  Expected expected_{};
+
+  algorithm_type algorithm_;
+  params_type params_;
+  std::optional<tuned_type> best_{};
 
   /// Built in place each time: a system may hold a graph, which points at the system's own nodes.
-  std::optional<System<scalar>> system_{};
-  Expected expected_{};
-  scalar total_{};
-  std::size_t steps_ = 0;
+  std::optional<system_type> system_{};
 };
 
 }  // namespace uzu
