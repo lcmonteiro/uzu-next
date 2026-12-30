@@ -1,8 +1,7 @@
 /// ===============================================================================================
 /// @file
 ///
-/// @brief `uzu::accumulate`, `uzu::any_of`, `uzu::all_of`, `uzu::for_each_index`, and `+` for
-/// arrays.
+/// @brief `uzu::accumulate`, `uzu::any_of`, `uzu::all_of` and `uzu::for_each_index`.
 ///
 /// Every check here is a `static_assert`, so this file passing its tests *is* this file compiling.
 /// ===============================================================================================
@@ -90,7 +89,7 @@ static_assert(long_results[0] == 300 * 299 / 2, "300 values summed");
 static_assert(long_results[1] == 1 && long_results[2] == 1, "and checked");
 
 // ---------------------------------------------------------------------------------------------
-// for_each_index, and the sum of two arrays
+// for_each_index
 // ---------------------------------------------------------------------------------------------
 
 static_assert(
@@ -108,9 +107,6 @@ static_assert(
       return size;
     }() == 6,
     "the index is a constant, and none is no calls");
-
-using uzu::operator+;
-static_assert(std::array{1.0, 2.0} + std::array{0.5, -2.0} == std::array{1.5, 0.0});
 
 }  // namespace
 

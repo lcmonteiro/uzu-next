@@ -26,6 +26,7 @@
 
 #include "uzu.h"
 
+using dual::operator+;
 using uzu::beta;
 using uzu::edges;
 using uzu::init;
@@ -35,7 +36,6 @@ using uzu::link;
 using uzu::lr;
 using uzu::momentum;
 using uzu::nodes;
-using uzu::operator+;
 using uzu::sigma;
 
 namespace {

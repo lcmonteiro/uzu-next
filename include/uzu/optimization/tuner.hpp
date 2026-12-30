@@ -80,6 +80,12 @@ struct squared_error {
   }
 };
 
+/// @brief What @p algorithm moves index @p I by, for this @p slope.
+template <std::size_t I, class Algorithm, class T>
+constexpr auto step(Algorithm &algorithm, const T &slope) {
+  return algorithm.template step<I>(slope);
+}
+
 /// @brief Whether @p System says how many parameters it has, as `static constexpr` `parameters`.
 template <class System>
 concept has_parameters = requires { requires(System::parameters > 0); };
@@ -124,22 +130,23 @@ template <template <class> class System, class Error = squared_error, class Expe
 class tuner {
  public:
   /// @brief How many parameters the system has.
-  static constexpr std::size_t P = System<double>::parameters;
+  static constexpr std::size_t N_PARAMS = System<double>::parameters;
 
   using scalar = tuning_scalar<System>;
 
   /// @brief Starts from @p guess.
   /// @param args `lr`, the first step of every parameter in its own units, 0.1 unless given.
   template <impl::keyword_argument... Args>
-  explicit constexpr tuner(const std::array<double, P> &guess, const Args &...args)
+  explicit constexpr tuner(const std::array<double, N_PARAMS> &guess, const Args &...args)
       : tuner(guess, Error{}, args...) {
   }
 
   /// @brief Starts from @p guess, with this @p error.
   template <impl::keyword_argument... Args>
-  constexpr tuner(const std::array<double, P> &guess, const Error &error, const Args &...args)
+  constexpr tuner(
+      const std::array<double, N_PARAMS> &guess, const Error &error, const Args &...args)
       : error_{error},
-        algorithm_{rprop{args...}.template build<P, double>()},
+        algorithm_{rprop{args...}.template build<N_PARAMS, double>()},
         params_{guess},
         best_{guess, std::numeric_limits<double>::quiet_NaN()} {
     restart();
@@ -147,7 +154,7 @@ class tuner {
 
   /// @brief Gives the system its input, and says what it should put out once stepped.
   template <class Input>
-    requires steppable<System<scalar>, scalar, P, Input>
+    requires steppable<System<scalar>, scalar, N_PARAMS, Input>
   constexpr auto input(const Input &given, const Expected &expected) -> void {
     system_->input(given);
     expected_ = expected;
@@ -181,8 +188,8 @@ class tuner {
       tried_ = true;
     }
 
-    for_each_index<P>(
-        [&](auto i) { params_[i] += algorithm_.template step<i>(cost.template dvalue<i>()); });
+    for_each_index<N_PARAMS>(
+        [&](auto i) { params_[i] += uzu::step<i>(algorithm_, dual::dvalue<i>(cost)); });
 
     total_ = scalar{};
     steps_ = 0;
@@ -193,26 +200,28 @@ class tuner {
   /// second recording in the same pass.
   constexpr auto restart() -> void {
     dual::apply(
-        [&](const auto &...each) { system_.emplace(std::array<scalar, P>{scalar{each}...}); },
+        [&](const auto &...each) {
+          system_.emplace(std::array<scalar, N_PARAMS>{scalar{each}...});
+        },
         dual::make_array<0>(params_));
   }
 
   /// @brief The parameters the system runs with now.
-  constexpr auto params() const -> const std::array<double, P> & {
+  constexpr auto params() const -> const std::array<double, N_PARAMS> & {
     return params_;
   }
 
   /// @brief The best parameters that were tried, and what they cost per step: `nan` before the
   /// first `update`.
-  constexpr auto best() const -> const tuned<P> & {
+  constexpr auto best() const -> const tuned<N_PARAMS> & {
     return best_;
   }
 
  private:
   Error error_;
-  rprop::instance<P, double> algorithm_;
-  std::array<double, P> params_;
-  tuned<P> best_;
+  rprop::instance<N_PARAMS, double> algorithm_;
+  std::array<double, N_PARAMS> params_;
+  tuned<N_PARAMS> best_;
   bool tried_ = false;
 
   /// Built in place each time: a system may hold a graph, which points at the system's own nodes.
