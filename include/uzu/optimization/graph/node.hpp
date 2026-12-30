@@ -11,6 +11,7 @@
 
 #include "uzu/foundation/dual/array.hpp"
 #include "uzu/helpers/keywords.hpp"
+#include "uzu/helpers/ranges.hpp"  // IWYU pragma: export: `+`, for a node's `plus`
 
 namespace uzu {
 

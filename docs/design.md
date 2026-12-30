@@ -423,8 +423,8 @@ most starts end elsewhere. Start from several, keep the best, and judge it on un
 When what is tuned is anything given an input, stepped and read, there is the class
 `uzu::tuner<system>`; `examples/tune_system.cpp` is the whole of it. A step may fit a graph, as in
 `examples/tune_graph.cpp`, with `gradient` or `momentum` inside. The system is a template over its
-scalar, so that its output carries the derivative by each parameter. How many of those there are is
-read from the `std::array` it is built from.
+scalar, so that its output carries the derivative by each parameter. It says how many `parameters`
+it has, and is built from a `std::array` of that many.
 
 The tuner has the system's own `step` and `output`, and its `input` also takes what is expected of
 that step. `update` ends a pass: it moves the parameters and restarts the system. A pass must replay

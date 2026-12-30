@@ -24,7 +24,9 @@ namespace {
 template <class T>
 class motor {
  public:
-  explicit motor(const std::array<T, 2> &params) : gain_{params[0]}, rate_{params[1]} {
+  static constexpr std::size_t parameters = 2;  // gain, rate
+
+  explicit motor(const std::array<T, parameters> &params) : gain_{params[0]}, rate_{params[1]} {
   }
 
   void input(double voltage) {

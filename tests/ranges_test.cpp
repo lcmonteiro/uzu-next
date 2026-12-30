@@ -1,7 +1,8 @@
 /// ===============================================================================================
 /// @file
 ///
-/// @brief `uzu::accumulate`, `uzu::any_of` and `uzu::all_of`.
+/// @brief `uzu::accumulate`, `uzu::any_of`, `uzu::all_of`, `uzu::for_each_index`, and `+` for
+/// arrays.
 ///
 /// Every check here is a `static_assert`, so this file passing its tests *is* this file compiling.
 /// ===============================================================================================
@@ -87,6 +88,29 @@ constexpr auto long_checks(std::index_sequence<Is...>) {
 constexpr auto long_results = long_checks(std::make_index_sequence<300>{});
 static_assert(long_results[0] == 300 * 299 / 2, "300 values summed");
 static_assert(long_results[1] == 1 && long_results[2] == 1, "and checked");
+
+// ---------------------------------------------------------------------------------------------
+// for_each_index, and the sum of two arrays
+// ---------------------------------------------------------------------------------------------
+
+static_assert(
+    [] {
+      auto seen = digits{0};
+      uzu::for_each_index<4>([&](auto i) { seen = seen + static_cast<int>(widths[i]); });
+      return seen.value;
+    }() == 2314,
+    "each index once, first to last");
+static_assert(
+    [] {
+      std::size_t size = 0;
+      uzu::for_each_index<3>([&](auto i) { size += std::array<int, i + 1>{}.size(); });
+      uzu::for_each_index<0>([&](auto) { size = 0; });
+      return size;
+    }() == 6,
+    "the index is a constant, and none is no calls");
+
+using uzu::operator+;
+static_assert(std::array{1.0, 2.0} + std::array{0.5, -2.0} == std::array{1.5, 0.0});
 
 }  // namespace
 

@@ -15,6 +15,7 @@ using uzu::lr;
 /// @brief A first-order lag: a gain, and how much of the way it goes each step.
 template <class T>
 struct lag {
+  static constexpr std::size_t parameters = 2;
   std::array<T, 2> params;
   T state{};
   double given{};
@@ -116,6 +117,7 @@ static_assert(tuned(truth, both, 0, 0.1).params == truth, "no passes, no change"
 
 template <class T>
 struct no_step {
+  static constexpr std::size_t parameters = 2;
   std::array<T, 2> params;
   void input(double);
   auto output() const -> T;
@@ -126,6 +128,7 @@ using scalar = dual::number<double, 0, 1>;
 /// @brief Takes the tuner's scalar, but reads out a bare value.
 template <class T>
 struct drops {
+  static constexpr std::size_t parameters = 2;
   std::array<T, 2> params;
   void input(double);
   void step();
@@ -234,18 +237,27 @@ static_assert(tuner_for<lag, uzu::squared_error>);
 static_assert(!tuner_for<drops, uzu::squared_error>, "its output has no derivatives");
 static_assert(!tuner_for<lag, decltype(to_plain)>, "nor has this error");
 
-/// @brief Built from something other than an array of parameters.
+/// @brief Says how many parameters it has, and is built from one fewer.
 template <class T>
-struct no_params {
-  explicit no_params(const char *);
+struct miscounts {
+  static constexpr std::size_t parameters = 3;
+  std::array<T, 2> params;
   void input(double);
   void step();
   auto output() const -> T;
 };
-static_assert(uzu::parameter_count<lag>() == 2, "from an aggregate");
-static_assert(uzu::parameter_count<lag_and_speed>() == 2, "and from a constructor");
-static_assert(uzu::parameter_count<no_params>() == 0);
-static_assert(!tuner_for<no_params, uzu::squared_error>, "nothing to tune");
+
+/// @brief Does not say.
+template <class T>
+struct uncounted {
+  std::array<T, 2> params;
+  void input(double);
+  void step();
+  auto output() const -> T;
+};
+static_assert(uzu::has_parameters<lag<double>> && !uzu::has_parameters<uncounted<double>>);
+static_assert(!tuner_for<uncounted, uzu::squared_error>, "how many is not said");
+static_assert(!tuner_for<miscounts, uzu::squared_error>, "it is built from fewer than it says");
 
 template <class Tuner, class Input>
 concept takes = requires(Tuner &tuner, const Input &input) { tuner.input(input, 0.0); };

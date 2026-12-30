@@ -5,7 +5,8 @@
 ///
 ///     template <class T>                       // the scalar: written T, not double
 ///     struct plant {
-///       std::array<T, 2> params;
+///       static constexpr std::size_t parameters = 2;
+///       std::array<T, parameters> params;
 ///       void input(double);
 ///       void step();
 ///       auto output() const -> T;
@@ -33,14 +34,16 @@
 #include <limits>
 #include <optional>
 #include <type_traits>
-#include <utility>
 
+#include "uzu/foundation/dual/array.hpp"
 #include "uzu/foundation/dual/derivatives.hpp"
+#include "uzu/foundation/dual/functional/apply.hpp"
 #include "uzu/foundation/dual/number.hpp"
 #include "uzu/foundation/dual/operations/minus.hpp"
 #include "uzu/foundation/dual/operations/multiplies.hpp"
 #include "uzu/foundation/dual/operations/plus.hpp"
 #include "uzu/helpers/keywords.hpp"
+#include "uzu/helpers/ranges.hpp"
 #include "uzu/optimization/algorithm/rprop.hpp"
 
 namespace uzu {
@@ -77,22 +80,23 @@ struct squared_error {
   }
 };
 
-/// @brief How many parameters @p System has: the `N` whose `std::array<double, N>` it is built
-/// from, or 0 if there is none up to 64.
-template <template <class> class System, std::size_t N = 1>
-consteval auto parameter_count() -> std::size_t {
-  if constexpr (std::is_constructible_v<System<double>, const std::array<double, N> &>) {
-    return N;
-  } else if constexpr (N < 64) {
-    return parameter_count<System, N + 1>();
-  } else {
-    return 0;
-  }
-}
+/// @brief Whether @p System says how many parameters it has, as `static constexpr` `parameters`.
+template <class System>
+concept has_parameters = requires { requires(System::parameters > 0); };
 
 /// @brief The scalar a tuner works in: it carries a derivative by each parameter of @p System.
 template <template <class> class System>
-using tuning_scalar = decltype(dual::zero<double, parameter_count<System>()>());
+using tuning_scalar = decltype(dual::zero<double, System<double>::parameters>());
+
+/// @brief Whether a tuner can tune @p System, by this @p Error: it says how many parameters it has,
+/// is built from that many, and its output can be scored without losing the derivatives.
+template <template <class> class System, class Error, class Expected>
+concept tunable =
+    has_parameters<System<double>> &&
+    std::constructible_from<
+        System<tuning_scalar<System>>,
+        const std::array<tuning_scalar<System>, System<double>::parameters> &> &&
+    scores_output<Error, System<tuning_scalar<System>>, Expected, tuning_scalar<System>>;
 
 /// @brief What a tuner found.
 template <std::size_t P>
@@ -110,18 +114,17 @@ struct tuned {
 /// It walks downhill from the guess, and can stop in the wrong valley: if the error stays large,
 /// start from elsewhere. A guess that makes the system blow up gives a `nan` error, and stays where
 /// it is. A parameter that must stay in a range is read through `uzu::bounded` inside the system.
-/// @tparam System The system, over whatever scalar it is given. How many parameters it has is read
-/// from what it is built from.
+/// @tparam System The system, over whatever scalar it is given. It says how many `parameters`
+/// it has, and is built from an array of that many.
 /// @tparam Error What an output costs, zero or more: called at every step with the output and what
 /// was expected. The output may be anything it can score.
 /// @tparam Expected What is said to be expected of a step.
 template <template <class> class System, class Error = squared_error, class Expected = double>
-  requires(parameter_count<System>() > 0) &&
-          scores_output<Error, System<tuning_scalar<System>>, Expected, tuning_scalar<System>>
+  requires tunable<System, Error, Expected>
 class tuner {
  public:
   /// @brief How many parameters the system has.
-  static constexpr std::size_t P = parameter_count<System>();
+  static constexpr std::size_t P = System<double>::parameters;
 
   using scalar = tuning_scalar<System>;
 
@@ -178,9 +181,8 @@ class tuner {
       tried_ = true;
     }
 
-    [&]<std::size_t... Is>(std::index_sequence<Is...>) {
-      ((params_[Is] += algorithm_.template step<Is>(cost.template dvalue<Is>())), ...);
-    }(std::make_index_sequence<P>{});
+    for_each_index<P>(
+        [&](auto i) { params_[i] += algorithm_.template step<i>(cost.template dvalue<i>()); });
 
     total_ = scalar{};
     steps_ = 0;
@@ -190,9 +192,9 @@ class tuner {
   /// @brief Starts the system afresh with the same parameters, keeping what was added up: for a
   /// second recording in the same pass.
   constexpr auto restart() -> void {
-    [&]<std::size_t... Is>(std::index_sequence<Is...>) {
-      system_.emplace(std::array<scalar, P>{dual::variable<scalar, Is>(params_[Is])...});
-    }(std::make_index_sequence<P>{});
+    dual::apply(
+        [&](const auto &...each) { system_.emplace(std::array<scalar, P>{scalar{each}...}); },
+        dual::make_array<0>(params_));
   }
 
   /// @brief The parameters the system runs with now.

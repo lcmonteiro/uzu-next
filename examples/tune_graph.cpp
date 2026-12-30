@@ -35,6 +35,7 @@ using uzu::link;
 using uzu::lr;
 using uzu::momentum;
 using uzu::nodes;
+using uzu::operator+;
 using uzu::sigma;
 
 namespace {
@@ -49,7 +50,7 @@ struct position : uzu::node<position<T>, std::array<T, 1>, 1> {
   using base::base;
 
   auto plus(const typename base::point &delta) const -> std::array<T, 1> {
-    return {this->estimation()[0] + delta[0]};
+    return this->estimation() + delta;
   }
 };
 
@@ -94,8 +95,10 @@ constexpr auto trust = uzu::bounded{0.5, 20.0};
 template <class T>
 class locator {
  public:
-  explicit locator(const std::array<T, 3> &params)
-      : scale_{params[0]}, offset_{params[1]}, beacon_sigma_{trust(params[2])} {
+  static constexpr std::size_t parameters = 3;
+
+  explicit locator(const std::array<T, parameters> &params)
+      : scale_{params[0]}, offset_{params[1]}, seen_{sigma = {trust(params[2])}} {
   }
 
   void input(const readings &now) {
@@ -103,34 +106,36 @@ class locator {
   }
 
   void step() {
-    const T moved_by = scale_ * readings_.wheels;
+    const auto last = now_.estimation();
+    const auto moved_by = std::array{scale_ * readings_.wheels};
 
-    auto before = position<T>(init = {at_}, sigma = {0.1});
-    auto now = position<T>(init = {at_ + moved_by}, sigma = {0.1});
-
-    auto kept = place<T>(init = {at_}, sigma = {1.0});
-    auto moved = movement<T>(init = {moved_by}, sigma = {1.0});
-    auto seen = place<T>(init = {readings_.beacon - offset_}, sigma = {beacon_sigma_});
+    before_.estimation(last);
+    now_.estimation(last + moved_by);
+    kept_.measurement(last);
+    moved_.measurement(moved_by);
+    seen_.measurement({readings_.beacon - offset_});
 
     auto graph = uzu::graph{
         momentum{lr = 0.1, beta = 0.5},
-        nodes{key<0>(before), key<1>(now)},
-        edges{link<0>(kept), link<0, 1>(moved), link<1>(seen)}};
+        nodes{key<0>(before_), key<1>(now_)},
+        edges{link<0>(kept_), link<0, 1>(moved_), link<1>(seen_)}};
     graph.fit(iterations = 10);
-
-    at_ = now.estimation()[0];
   }
 
   auto output() const -> T {
-    return at_;
+    return now_.estimation()[0];
   }
 
  private:
   T scale_;
   T offset_;
-  T beacon_sigma_;
-  T at_{};
   readings readings_{};
+
+  position<T> before_{sigma = {0.1}};
+  position<T> now_{sigma = {0.1}};
+  place<T> kept_{sigma = {1.0}};
+  movement<T> moved_{sigma = {1.0}};
+  place<T> seen_;
 };
 
 // ---------------------------------------------------------------------------------------------

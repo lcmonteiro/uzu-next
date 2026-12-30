@@ -452,7 +452,7 @@ lists each kind.
 | [graph_many_edges_test.cpp](tests/graph_many_edges_test.cpp) | A graph of 300 edges, more than Clang takes in one fold expression, compiles and fits. |
 | [keyed_layout_test.cpp](tests/keyed_layout_test.cpp) | The generic layout: lookups, offsets, width, and a repeated key caught, with no graph involved. |
 | [tuple_test.cpp](tests/tuple_test.cpp) | `uzu::tuple`: what it holds, how it is read, and that it stays flat at any length. |
-| [ranges_test.cpp](tests/ranges_test.cpp) | `uzu::accumulate`, `uzu::any_of` and `uzu::all_of`: their results, their order, and where they stop. |
+| [ranges_test.cpp](tests/ranges_test.cpp) | `uzu::accumulate`, `uzu::any_of`, `uzu::all_of` and `uzu::for_each_index`: their results, their order, and where they stop. `+` for two arrays. |
 | [bounded_test.cpp](tests/bounded_test.cpp) | `uzu::bounded` stays between its limits, with the right derivatives at one level and at two, and a graph finds a target through it. Run-time, because `std::exp` is. |
 | [bezier_curve_test.cpp](tests/bezier_curve_test.cpp) | A Bézier curve of degree 3, 4 and 5, the same checks on each: its value and derivative, the closest point against a fine scan, and a fit onto points. Run-time, because `fit` uses `exp`. |
 | [dual_derivatives_test.cpp](tests/dual_derivatives_test.cpp) | `dual::zero` widens a sum to every index; `dual::derivatives` reads a full range or a slice back out. |
