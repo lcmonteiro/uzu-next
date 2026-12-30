@@ -81,6 +81,12 @@ struct squared_error {
   }
 };
 
+/// @brief An @p Algorithm made from its keywords, ready to step @p Width indices of a @p T.
+template <class Algorithm, std::size_t Width, class T, impl::keyword_argument... Args>
+constexpr auto build(const Args &...args) {
+  return Algorithm{args...}.template build<Width, T>();
+}
+
 /// @brief What @p algorithm moves index @p I by, for this @p slope.
 template <std::size_t I, class Algorithm, class T>
 constexpr auto step(Algorithm &algorithm, const T &slope) {
@@ -153,9 +159,7 @@ class tuner {
   /// @brief Starts from @p guess, with this @p error_fn.
   template <impl::keyword_argument... Args>
   constexpr tuner(const params_type &guess, const Error &error_fn, const Args &...args)
-      : error_fn_{error_fn},
-        algorithm_{rprop{args...}.template build<N_PARAMS, T>()},
-        params_{guess} {
+      : error_fn_{error_fn}, algorithm_{build<rprop, N_PARAMS, T>(args...)}, params_{guess} {
     restart();
   }
 
@@ -167,11 +171,14 @@ class tuner {
     expected_ = expected;
   }
 
-  /// @brief Steps the system, and adds what its output costs.
+  /// @brief Steps the system, and adds what its output costs. Before the first `input` nothing is
+  /// expected, so nothing is added.
   constexpr auto step() -> void {
     system_->step();
-    error_ += error_fn_(system_->output(), expected_);
-    ++steps_;
+    if (expected_) {
+      error_ += error_fn_(system_->output(), *expected_);
+      ++steps_;
+    }
   }
 
   /// @brief What the system puts out, over dual numbers: the plain one is its `value()`.
@@ -180,7 +187,7 @@ class tuner {
   }
 
   /// @brief Moves the parameters by what the steps since the last `update` cost, and restarts the
-  /// system with them. Without a step since, it does nothing.
+  /// system with them. If none was scored since, it does nothing.
   ///
   /// Call it after the same recordings every time. It compares each pass with the one before, and
   /// on others it would take the change of recording for a change of its own.
@@ -205,6 +212,7 @@ class tuner {
   /// @brief Starts the system afresh with the same parameters, keeping what was added up: for a
   /// second recording in the same pass.
   constexpr auto restart() -> void {
+    expected_.reset();
     dual::apply(
         [&](const auto &...each) {
           system_.emplace(std::array<scalar, N_PARAMS>{scalar{each}...});
@@ -227,7 +235,7 @@ class tuner {
   Error error_fn_;
   scalar error_{};  ///< what the steps since the last `update` cost, added up
   std::size_t steps_ = 0;
-  Expected expected_{};
+  std::optional<Expected> expected_{};
 
   algorithm_type algorithm_;
   params_type params_;

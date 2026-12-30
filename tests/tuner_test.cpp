@@ -234,6 +234,22 @@ constexpr bool held = [] {
 }();
 static_assert(held, "with its own error and first step");
 
+constexpr bool unscored_before_input = [] {
+  auto tuner = uzu::tuner<lag>(std::array{1.0, 0.1});
+  tuner.step();
+  tuner.update();
+  const bool untouched = tuner.params() == std::array{1.0, 0.1};
+
+  // Nor is a second recording scored by what the first ended on.
+  tuner.input(1.0, 0.0);
+  tuner.step();
+  tuner.restart();
+  tuner.step();
+  tuner.update();
+  return untouched && near(tuner.best().error, 0.01);
+}();
+static_assert(unscored_before_input, "nothing is expected yet");
+
 /// @brief In `float` throughout: the parameters, what is found and what is expected.
 constexpr auto in_float = [] {
   auto tuner = uzu::tuner<lag, uzu::squared_error, float, float>(std::array{1.0F, 0.1F});
