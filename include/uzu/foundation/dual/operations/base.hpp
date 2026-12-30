@@ -52,10 +52,13 @@ concept same_length = std::tuple_size_v<T1> == std::tuple_size_v<T2>;
 
 /// @brief Two arrays an element-wise operation pairs by position. They must be the same length: it
 /// has no answer for an element without a partner.
+///
+/// One is a dual::array, or both are a std::array of the same scalar, and the result is one too.
 template <class T1, class T2>
 concept array_operands =
-    ((is_array_v<T1> && is_array_like_v<T2>) || (is_array_v<T2> && is_array_like_v<T1>)) &&
-    same_length<T1, T2>;
+    (((is_array_v<T1> && is_array_like_v<T2>) || (is_array_v<T2> && is_array_like_v<T1>)) &&
+     same_length<T1, T2>) ||
+    (is_std_array_v<T1> && std::is_same_v<T1, T2>);
 
 template <class T1, class T2>
 concept broadcast_operands = (is_array_v<T1> && (is_number_v<T2> || scalar<T2>)) ||
@@ -271,10 +274,21 @@ struct transform_binary_operation {
     return transform(c1, c2, c2.indices());
   }
 
+  template <class T, std::size_t N>
+  constexpr auto operator()(const std::array<T, N> &c1, const std::array<T, N> &c2) const {
+    return transform(c1, c2, indices_sequence_t<0, N>{});
+  }
+
  protected:
   /// @brief Retrieves the derived class instance.
   constexpr auto self() const {
     return static_cast<const Derived *>(this);
+  }
+
+  template <class T, std::size_t N, std::size_t... Is>
+  constexpr auto transform(
+      const std::array<T, N> &c1, const std::array<T, N> &c2, indices<Is...>) const {
+    return std::array<T, N>{static_cast<T>(self()->transform(c1[Is], c2[Is]))...};
   }
 
   /// @brief Applies the operation to each pair of elements at the same position. The operands are

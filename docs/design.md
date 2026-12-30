@@ -26,6 +26,7 @@ include/
       node.hpp                          the node base
       edge.hpp                          the edge base
     kernel.hpp                          the radial kernel
+    tuner.hpp                           a system's parameters, from recordings of it
     algorithm.hpp                       what an algorithm has to supply
     algorithm/
       gradient.hpp                      plain descent
@@ -386,7 +387,7 @@ whole fit, and holds the estimates to be those of the plain fit to the bit.
 
 #### Learning a graph's own constants
 
-There is no tuner, because a graph already is one. To learn a bias or a sigma from runs whose
+A graph tunes a graph with nothing added. To learn a bias or a sigma from runs whose
 answer is known, make what is unknown a node, and each run an edge whose `error` fits the inner
 graph and subtracts the known answer. The outer graph hands the edge dual numbers, as it hands any
 other, and the edge builds the inner graph over them. `examples/learn_bias.cpp` is that whole.
@@ -416,6 +417,29 @@ recording before tuning. If it grows with the length, raise the lower limit or l
 Nor is one start enough there. In `examples/lane_tuning.cpp` a camera is sometimes wrong, the best
 sigma is the one that just rejects it, and a slightly larger one is worse than a much larger one:
 most starts end elsewhere. Start from several, keep the best, and judge it on unseen recordings.
+
+#### Tuning a system to its recordings
+
+When what is tuned is anything given an input, stepped and read, there is the class
+`uzu::tuner<system>`; `examples/tune_system.cpp` is the whole of it. A step may fit a graph, as in
+`examples/tune_graph.cpp`, with `gradient` or `momentum` inside. The system is a template over its
+scalar, so that its output carries the derivative by each parameter. It says how many `parameters`
+it has, and is built from a `std::array` of that many.
+
+The tuner has the system's own `step` and `output`, and its `input` also takes what is expected of
+that step. `update` ends a pass: it moves the parameters and restarts the system. A pass must replay
+the same recordings each time, since `rprop` compares it with the one before; `restart` goes between
+two of them.
+
+It is a loop over `rprop`, not a graph. An edge has as many residuals as its type says, and a
+recording is as long as it is: with one residual per step, 400 steps took 39 s to compile. And the
+kernel stops listening to a residual far beyond its sigma, which is right for a wrong reading and
+wrong for a first guess. So what it minimises is the mean squared difference, unless it is given
+another error.
+
+That error is a second template parameter, called as `error(output, expected)`. An output may then be
+several numbers, or be judged by `kernel::radial` so that absurd readings stop pulling, as in
+`examples/tune_with_outliers.cpp`.
 
 ## What the fit does, per pass
 

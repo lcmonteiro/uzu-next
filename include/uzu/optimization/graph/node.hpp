@@ -10,6 +10,7 @@
 #include <cstddef>
 
 #include "uzu/foundation/dual/array.hpp"
+#include "uzu/foundation/dual/operations/plus.hpp"  // IWYU pragma: export
 #include "uzu/helpers/keywords.hpp"
 
 namespace uzu {

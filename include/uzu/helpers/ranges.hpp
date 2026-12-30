@@ -15,10 +15,14 @@
 /// C++20 has `constexpr` versions of all three in `<numeric>` and `<algorithm>`. These exist
 /// anyway for the reason `dual::number` keeps a hand-written search instead of `std::find`: the
 /// standard ones are slower to compile, for no difference in what they compute.
+///
+/// Beside them, `uzu::for_each_index`, a loop whose index is a compile-time constant.
 /// ===============================================================================================
 #ifndef UZU_HELPERS_RANGES_HPP
 #define UZU_HELPERS_RANGES_HPP
 
+#include <cstddef>
+#include <type_traits>
 #include <utility>
 
 namespace uzu {
@@ -65,6 +69,17 @@ constexpr auto all_of(const Range &range, Pred pred = {}) -> bool {
     }
   }
   return true;
+}
+
+/// @brief Calls @p f with each of 0 to @p N - 1 in order, as a `std::integral_constant`, so that it
+/// can be a template argument inside.
+///
+///     uzu::for_each_index<3>([&](auto i) { total += dual::dvalue<i>(x); });
+template <std::size_t N, class F>
+constexpr auto for_each_index(F f) -> void {
+  [&]<std::size_t... Is>(std::index_sequence<Is...>) {
+    (static_cast<void>(f(std::integral_constant<std::size_t, Is>{})), ...);
+  }(std::make_index_sequence<N>{});
 }
 
 }  // namespace uzu

@@ -145,6 +145,13 @@ struct is_array_like<T, std::void_t<decltype(std::tuple_size<T>::value)>> : std:
 template <class T>
 constexpr bool is_array_like_v = impl::is_array_like<T>::value;
 
+/// @brief Whether @p T is a std::array.
+template <class T>
+constexpr bool is_std_array_v = false;
+
+template <class T, std::size_t N>
+constexpr bool is_std_array_v<std::array<T, N>> = true;
+
 /// @brief One variable per index, each holding @p value.
 ///
 /// Like every `make_array` below, what it makes are variables: element `i` varies along the `i`-th

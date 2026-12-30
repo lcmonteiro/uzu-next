@@ -120,6 +120,18 @@ static_assert(!comparable<x_type, f_type> && !comparable<x_type, bool>, "and rej
 static_assert(
     !dual::number_operands<double, int>, "and two plain scalars are left to the language");
 
+// Two plain arrays, of the same scalar and length, give another. The operators are found by the
+// elements when those are dual, and named by whoever adds doubles.
+using dual::operator+;
+using dual::operator-;
+using plain = std::array<double, 2>;
+static_assert(plain{1.0, 2.0} + plain{0.5, -2.0} == plain{1.5, 0.0});
+static_assert(plain{1.0, 2.0} - plain{0.5, -2.0} == plain{0.5, 4.0});
+static_assert(std::array<double, 0>{} + std::array<double, 0>{} == std::array<double, 0>{});
+static_assert(dual::array_operands<plain, plain>);
+static_assert(!dual::array_operands<plain, std::array<double, 3>>, "of different lengths");
+static_assert(!dual::array_operands<plain, std::array<float, 2>>, "of different scalars");
+
 }  // namespace
 
 /// @brief Everything above has already passed by the time this runs.

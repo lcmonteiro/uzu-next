@@ -206,6 +206,12 @@ constexpr auto variable(const S &from) -> T {
   return out;
 }
 
+/// @brief The derivative of @p x by index @p D.
+template <std::size_t D, class T, std::size_t... Dn>
+constexpr auto dvalue(const number<T, Dn...> &x) -> const T & {
+  return x.template dvalue<D>();
+}
+
 /// @brief Numbers compare by value, with each other and with a constant on either side - a scalar,
 /// or a number the value nests - so that a residual can branch: `x > 0.0 ? x : -x`.
 ///
