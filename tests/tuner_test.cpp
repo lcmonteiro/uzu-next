@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <span>
+#include <type_traits>
 
 #include "uzu.h"
 
@@ -232,6 +233,22 @@ constexpr bool held = [] {
   return near(by.tuner.best().error, 0.03) && near(by.tuner.params()[0], 0.99);
 }();
 static_assert(held, "with its own error and first step");
+
+/// @brief In `float` throughout: the parameters, what is found and what is expected.
+constexpr auto in_float = [] {
+  auto tuner = uzu::tuner<lag, uzu::squared_error, float, float>(std::array{1.0F, 0.1F});
+  for (int pass = 0; pass < 100; ++pass) {
+    for (const auto &[input, expected] : long_run) {
+      tuner.input(input, static_cast<float>(expected));
+      tuner.step();
+    }
+    tuner.update();
+  }
+  return tuner.best();
+}();
+static_assert(std::is_same_v<decltype(in_float), const uzu::tuned<float, 2>>);
+static_assert(in_float.error < 1e-6F, "it reproduces the recording");
+static_assert(in_float.params[0] > 1.99F && in_float.params[0] < 2.01F);
 
 template <template <class> class System, class Error>
 concept tuner_for = requires { typename uzu::tuner<System, Error>; };

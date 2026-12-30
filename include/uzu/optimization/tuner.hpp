@@ -39,6 +39,7 @@
 #include "uzu/foundation/dual/derivatives.hpp"
 #include "uzu/foundation/dual/functional/apply.hpp"
 #include "uzu/foundation/dual/number.hpp"
+#include "uzu/foundation/dual/operations/divides.hpp"
 #include "uzu/foundation/dual/operations/minus.hpp"
 #include "uzu/foundation/dual/operations/multiplies.hpp"
 #include "uzu/foundation/dual/operations/plus.hpp"
@@ -90,25 +91,26 @@ constexpr auto step(Algorithm &algorithm, const T &slope) {
 template <class System>
 concept has_parameters = requires { requires(System::parameters > 0); };
 
-/// @brief The scalar a tuner works in: it carries a derivative by each parameter of @p System.
-template <template <class> class System>
-using tuning_scalar = decltype(dual::zero<double, System<double>::parameters>());
+/// @brief The scalar a tuner works in: a @p T that carries a derivative by each parameter of
+/// @p System.
+template <template <class> class System, class T>
+using tuning_scalar = decltype(dual::zero<T, System<T>::parameters>());
 
 /// @brief Whether a tuner can tune @p System, by this @p Error: it says how many parameters it has,
 /// is built from that many, and its output can be scored without losing the derivatives.
-template <template <class> class System, class Error, class Expected>
+template <template <class> class System, class Error, class Expected, class T>
 concept tunable =
-    has_parameters<System<double>> &&
+    has_parameters<System<T>> &&
     std::constructible_from<
-        System<tuning_scalar<System>>,
-        const std::array<tuning_scalar<System>, System<double>::parameters> &> &&
-    scores_output<Error, System<tuning_scalar<System>>, Expected, tuning_scalar<System>>;
+        System<tuning_scalar<System, T>>,
+        const std::array<tuning_scalar<System, T>, System<T>::parameters> &> &&
+    scores_output<Error, System<tuning_scalar<System, T>>, Expected, tuning_scalar<System, T>>;
 
 /// @brief What a tuner found.
-template <std::size_t P>
+template <class T, std::size_t N>
 struct tuned {
-  std::array<double, P> params;  ///< the best parameters tried
-  double error;                  ///< what they cost, per step
+  std::array<T, N> params;  ///< the best parameters tried
+  T error;                  ///< what they cost, per step
 };
 
 /// @brief Tunes a @p System stepped by hand: `input`, `step` and `output` as the system has them,
@@ -125,18 +127,21 @@ struct tuned {
 /// @tparam Error What an output costs, zero or more: called at every step with the output and what
 /// was expected. The output may be anything it can score.
 /// @tparam Expected What is said to be expected of a step.
-template <template <class> class System, class Error = squared_error, class Expected = double>
-  requires tunable<System, Error, Expected>
+/// @tparam T The plain type of the parameters and of the error.
+template <
+    template <class> class System, class Error = squared_error, class Expected = double,
+    class T = double>
+  requires tunable<System, Error, Expected, T>
 class tuner {
  public:
   /// @brief How many parameters the system has.
-  static constexpr std::size_t N_PARAMS = System<double>::parameters;
+  static constexpr std::size_t N_PARAMS = System<T>::parameters;
 
-  using scalar = tuning_scalar<System>;
-  using params_type = std::array<double, N_PARAMS>;
+  using scalar = tuning_scalar<System, T>;
+  using params_type = std::array<T, N_PARAMS>;
   using system_type = System<scalar>;
-  using algorithm_type = rprop::instance<N_PARAMS, double>;
-  using tuned_type = tuned<N_PARAMS>;
+  using algorithm_type = rprop::instance<N_PARAMS, T>;
+  using tuned_type = tuned<T, N_PARAMS>;
 
   /// @brief Starts from @p guess.
   /// @param args `lr`, the first step of every parameter in its own units, 0.1 unless given.
@@ -149,7 +154,7 @@ class tuner {
   template <impl::keyword_argument... Args>
   constexpr tuner(const params_type &guess, const Error &error_fn, const Args &...args)
       : error_fn_{error_fn},
-        algorithm_{rprop{args...}.template build<N_PARAMS, double>()},
+        algorithm_{rprop{args...}.template build<N_PARAMS, T>()},
         params_{guess} {
     restart();
   }
@@ -184,7 +189,7 @@ class tuner {
       return;
     }
 
-    const auto error = error_ * (1.0 / static_cast<double>(steps_));
+    const auto error = error_ / steps_;
     if (!best_ || error.value() < best_->error) {
       best_ = tuned_type{params_, error.value()};
     }
@@ -215,7 +220,7 @@ class tuner {
   /// @brief The best parameters that were tried, and what they cost per step: the guess and
   /// `nan` before the first `update`.
   constexpr auto best() const -> tuned_type {
-    return best_.value_or(tuned_type{params_, std::numeric_limits<double>::quiet_NaN()});
+    return best_.value_or(tuned_type{params_, std::numeric_limits<T>::quiet_NaN()});
   }
 
  private:
