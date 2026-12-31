@@ -198,6 +198,19 @@ auto main() -> int {
     check.expect(std::isnan(part), "log(-1) is NaN throughout");
   }
 
+  // At zero, what does not vary has no slope, and what does has an infinite one.
+  const auto still = inner{0.0};
+  const auto varying = variable<inner, 7>(0.0);
+  check.expect(sqrt(still).dvalue<7>() == 0.0, "sqrt of a constant zero");
+  check.expect(log(still).dvalue<7>() == 0.0, "log of a constant zero");
+  check.expect(sqrt(varying * varying).dvalue<7>() == 0.0, "sqrt(x * x) at 0");
+  check.expect(std::isinf(sqrt(varying).dvalue<7>()), "sqrt(x) at 0");
+  check.expect(std::isinf(log(varying).dvalue<7>()), "log(x) at 0");
+  check.expect(std::isnan(sqrt(inner{-1.0}).dvalue<7>()), "sqrt(-1) stays NaN");
+  for (const double part : parts(sqrt(outer{0.0}))) {
+    check.expect(part == 0.0, "sqrt of a constant zero, at every level");
+  }
+
   if (check.result() != 0) {
     return 1;
   }

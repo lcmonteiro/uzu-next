@@ -64,6 +64,18 @@ template <class T1, class T2>
 concept broadcast_operands = (is_array_v<T1> && (is_number_v<T2> || scalar<T2>)) ||
                              (is_array_v<T2> && (is_number_v<T1> || scalar<T1>));
 
+/// @brief Whether @p x is the constant zero: at every level, its derivatives too. A number that is
+/// zero but varies is not, and has to go through an operation's formula for them to come out.
+template <class T>
+constexpr auto vanishes(const T &x) -> bool {
+  return x == T{0};
+}
+
+template <class T, std::size_t... Dn>
+constexpr auto vanishes(const number<T, Dn...> &x) -> bool {
+  return vanishes(x.value()) && (vanishes(x.template dvalue<Dn>()) && ...);
+}
+
 /// @brief A result about to have its value and its every derivative written.
 ///
 /// What it holds until then is never read. It is ones because GCC turns zeros into a `memset` it

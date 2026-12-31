@@ -16,31 +16,34 @@
 
 namespace dual {
 /// @brief Binary functor for division and its derivatives for dual numbers.
-struct divides : binary_operation<divides> {
+///
+/// The derivatives are taken from the quotient, `(n1.d - value * n2.d) / n2.v`, rather than over
+/// `n2.v` squared, which overflows or vanishes long before the derivative itself does.
+struct divides : binary_operation_cached<divides> {
   /// @brief Computes the division of two values.
   template <class T>
-  constexpr auto value(const T &v1, const T &v2) const {
+  constexpr auto value(const T &v1, const T &v2) const -> T {
     return v1 / v2;
   }
 
   /// @brief Computes the derivative of the division for two dual numbers.
   template <class T>
-  constexpr auto dvalue(const duo<T> &n1, const duo<T> &n2) const {
-    return (n2.v * n1.d - n1.v * n2.d) / (n2.v * n2.v);
+  constexpr auto dvalue(const duo<T> &n1, const duo<T> &n2, const T &value) const -> T {
+    return (n1.d - value * n2.d) / n2.v;
   }
 
   /// @brief Computes the derivative of the division for a scalar numerator and
   /// dual denominator.
   template <class T>
-  constexpr auto dvalue(const T &v1, const duo<T> &n2) const {
-    return (-v1 * n2.d) / (n2.v * n2.v);
+  constexpr auto dvalue(const T &, const duo<T> &n2, const T &value) const -> T {
+    return -value * n2.d / n2.v;
   }
 
   /// @brief Computes the derivative of the division for a dual numerator and
   /// scalar denominator.
   template <class T>
-  constexpr auto dvalue(const duo<T> &n1, const T &v2) const {
-    return (v2 * n1.d) / (v2 * v2);
+  constexpr auto dvalue(const duo<T> &n1, const T &v2, const T &) const -> T {
+    return n1.d / v2;
   }
 };
 

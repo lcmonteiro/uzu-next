@@ -163,6 +163,11 @@ class tuner {
     restart();
   }
 
+  /// @brief Neither copied nor moved: a system may hold a graph, which would go on pointing at the
+  /// nodes of the one it was copied from.
+  tuner(const tuner &) = delete;
+  auto operator=(const tuner &) -> tuner & = delete;
+
   /// @brief Gives the system its input, and says what it should put out once stepped.
   template <class Input>
     requires steppable<system_type, scalar, N_PARAMS, Input>

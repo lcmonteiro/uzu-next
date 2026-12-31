@@ -132,6 +132,24 @@ static_assert(dual::array_operands<plain, plain>);
 static_assert(!dual::array_operands<plain, std::array<double, 3>>, "of different lengths");
 static_assert(!dual::array_operands<plain, std::array<float, 2>>, "of different scalars");
 
+// ---- division ---------------------------------------------------------------------------------
+
+constexpr auto one = dual::variable<x_type, 0>(1.0);
+constexpr auto tiny = dual::variable<x_type, 0>(1e-160);
+
+static_assert((one / 1e-200).dvalue<0>() == 1.0 / 1e-200, "by what is too small to square");
+static_assert((one / 1e200).dvalue<0>() == 1.0 / 1e200, "or too large");
+static_assert((dual::variable<f_type, 0>(1.0F) / 1e20F).dvalue<0>() == 1.0F / 1e20F, "in float");
+static_assert((1e-160 / tiny).dvalue<0>() < -0.99e160, "nor is a denominator that varies squared");
+static_assert((tiny / tiny).dvalue<0>() == 0.0, "nor one that both share");
+
+// ---- one array from another -------------------------------------------------------------------
+
+static_assert(std::is_constructible_v<two, two> && std::is_assignable_v<two &, two>);
+static_assert(!std::is_constructible_v<two, three>, "an array is not cut short");
+static_assert(!std::is_constructible_v<three, two>, "nor left half filled");
+static_assert(!std::is_assignable_v<two &, three> && !std::is_assignable_v<three &, two>);
+
 }  // namespace
 
 /// @brief Everything above has already passed by the time this runs.
