@@ -9,6 +9,7 @@
 #include <array>
 #include <tuple>
 #include <type_traits>
+#include <utility>
 
 #include "tests/helpers/compile_time.hpp"
 #include "uzu/foundation/dual/array.hpp"
@@ -89,6 +90,15 @@ static_assert(get<1>(doubled).dvalue<1>() == 2.0, "the derivatives carried throu
 constexpr auto squares = dual::transform(xs, [](double x) { return x * x; });
 
 static_assert(squares[0] == 1.0 && squares[1] == 4.0, "and over a std::array");
+
+// ---- zip --------------------------------------------------------------------------------------
+
+template <class A, class B>
+concept zippable = requires(A &&x, B &&y) { dual::zip(std::forward<A>(x), std::forward<B>(y)); };
+
+using plain = std::array<double, 2>;
+static_assert(zippable<plain &, const plain &>, "what outlives the call");
+static_assert(!zippable<plain, plain &> && !zippable<plain &, const plain>, "not a temporary");
 
 }  // namespace
 

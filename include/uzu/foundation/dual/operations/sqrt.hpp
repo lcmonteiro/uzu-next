@@ -25,9 +25,15 @@ struct sqrt_operation : unary_operation_cached<sqrt_operation> {
     return sqrt(v);
   }
 
-  /// @brief Computes the derivative of the square root operation.
+  /// @brief The derivative of the square root, `n.d / (2 * value)`.
+  ///
+  /// Zero at zero for what does not vary there, where the formula would divide zero by zero: a
+  /// constant, or `x * x`. What does vary has an infinite slope.
   template <class T>
-  auto dvalue(const duo<T> &n, const T &value) const {
+  auto dvalue(const duo<T> &n, const T &value) const -> T {
+    if (value == 0 && vanishes(n.d)) {
+      return T{0};
+    }
     return n.d / (T{2} * value);
   }
 };

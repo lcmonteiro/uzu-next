@@ -51,8 +51,9 @@ struct array {
     update(values, indices_sequence_for_t<0, Ts...>{});
   }
 
-  /// @brief Constructs array from another dual::array.
+  /// @brief Constructs array from another dual::array of the same length.
   template <class... Us>
+    requires(sizeof...(Us) == sizeof...(Ts))
   constexpr explicit array(const array<Us...> &values) {
     update(values, indices_sequence_for_t<0, Ts...>{});
   }
@@ -64,8 +65,9 @@ struct array {
     return *this;
   }
 
-  /// @brief Assigns values from another dual::array.
+  /// @brief Assigns values from another dual::array of the same length.
   template <class... Us>
+    requires(sizeof...(Us) == sizeof...(Ts))
   array &operator=(const array<Us...> &values) {
     update(values, indices_sequence_for_t<0, Ts...>{});
     return *this;

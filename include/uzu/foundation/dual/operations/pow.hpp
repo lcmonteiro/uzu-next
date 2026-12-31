@@ -46,18 +46,6 @@ struct pow_operation : binary_operation_cached<pow_operation> {
   }
 
  private:
-  /// @brief Whether @p x is the constant zero: at every level, its derivatives too. A number that
-  /// is zero but varies is not, and has to go through the formula for them to come out.
-  template <class T>
-  static auto vanishes(const T &x) -> bool {
-    return x == T{0};
-  }
-
-  template <class T, std::size_t... Dn>
-  static auto vanishes(const number<T, Dn...> &x) -> bool {
-    return vanishes(x.value()) && (vanishes(x.template dvalue<Dn>()) && ...);
-  }
-
   /// @brief What the base contributes: `y * x^(y-1) * dx`. Not taken from `x^y`, which would have
   /// to be divided by an `x` that may be zero.
   ///

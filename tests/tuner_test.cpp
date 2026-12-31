@@ -300,6 +300,10 @@ static_assert(takes<uzu::tuner<lag>, double>);
 static_assert(!takes<uzu::tuner<lag>, const char *>, "not an input of the system's");
 static_assert(!takes<uzu::tuner<no_step>, double>, "it has no step");
 
+static_assert(!std::is_copy_constructible_v<uzu::tuner<lag>>, "its system may point at itself");
+static_assert(!std::is_move_constructible_v<uzu::tuner<lag>>);
+static_assert(!std::is_copy_assignable_v<uzu::tuner<lag>>);
+
 }  // namespace
 
 auto main() -> int {

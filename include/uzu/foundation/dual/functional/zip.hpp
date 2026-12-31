@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <tuple>
+#include <type_traits>
 
 #include "uzu/foundation/dual/indices.hpp"
 
@@ -34,7 +35,8 @@ constexpr auto zip(const Ts &...containers) {
 /// `x` deduces a copy of `x` -- CTAD prefers the copy deduction candidate -- so a single row would
 /// come back unwrapped, as its own elements, and an edge with one residual would not compile.
 template <size_t... Is, class... Ts>
-constexpr auto zip(indices<Is...>, const Ts &...containers) {
+  requires(std::is_lvalue_reference_v<Ts> && ...)
+constexpr auto zip(indices<Is...>, Ts &&...containers) {
   return std::make_tuple(details::zip<Is>(containers...)...);
 }
 
@@ -42,9 +44,13 @@ constexpr auto zip(indices<Is...>, const Ts &...containers) {
 ///
 /// The result contains tuples where each tuple holds the elements from each container at the same
 /// index. The number of tuples is determined by the smallest container size.
+///
+/// The elements are references into the containers, so a temporary, which would be gone before
+/// they are read, is refused.
 template <class... Ts>
-constexpr auto zip(const Ts &...containers) {
-  constexpr auto N = std::min({std::tuple_size_v<Ts>...});
+  requires(std::is_lvalue_reference_v<Ts> && ...)
+constexpr auto zip(Ts &&...containers) {
+  constexpr auto N = std::min({std::tuple_size_v<std::remove_cvref_t<Ts>>...});
   return zip(indices_sequence_t<0, N>{}, containers...);
 }
 

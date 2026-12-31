@@ -27,11 +27,14 @@ struct log_operation : unary_operation_cached<log_operation> {
   /// @brief The derivative of the logarithm, `n.d / n.v`.
   ///
   /// NaN for a negative value, where the logarithm has no real derivative; an infinity at zero,
-  /// which is the limit there.
+  /// which is the limit there - or zero, for what does not vary.
   template <class T>
-  auto dvalue(const duo<T> &n, const T &value) const {
+  auto dvalue(const duo<T> &n, const T &value) const -> T {
     if (n.v < 0) {
       return value;  // NaN, at every level
+    }
+    if (n.v == 0 && vanishes(n.d)) {
+      return T{0};
     }
     return n.d / n.v;
   }
